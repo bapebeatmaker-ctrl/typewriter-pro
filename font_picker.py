@@ -1,0 +1,40 @@
+import tkinter as tk
+from tkinter import ttk
+from font_engine import FONT_CATS, render_font_badge
+
+class VisualFontPicker(tk.Frame):
+    def __init__(self, parent, fonts_list, on_select):
+        super().__init__(parent, bg="#1c1f26")
+        self.all_fonts = fonts_list
+        self.on_select = on_select
+        self.badges = []
+
+        self.cat_var = tk.StringVar(value=FONT_CATS[0])
+        cb = ttk.Combobox(self, textvariable=self.cat_var, values=FONT_CATS, state="readonly")
+        cb.pack(fill="x", padx=6, pady=(6, 4))
+        cb.bind("<<ComboboxSelected>>", lambda e: self.refresh())
+
+        wrap = tk.Frame(self, bg="#1c1f26")
+        wrap.pack(fill="both", expand=True, padx=6, pady=4)
+        self.canvas = tk.Canvas(wrap, bg="#14171d", highlightthickness=0)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.canvas.yview)
+        self.inner = tk.Frame(self.canvas, bg="#14171d")
+        self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.canvas.configure(yscrollcommand=sb.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.refresh()
+
+    def refresh(self):
+        for w in self.inner.winfo_children():
+            w.destroy()
+        self.badges.clear()
+        cat = self.cat_var.get()
+        items = self.all_fonts if cat == FONT_CATS[0] else [f for f in self.all_fonts if f["cat"] == cat]
+        for f_info in items[:90]:
+            img = render_font_badge(f_info, width=255, height=34)
+            self.badges.append(img)
+            btn = tk.Button(self.inner, image=img, bg="#20232a", activebackground="#3b82f6",
+                            relief="flat", bd=0, cursor="hand2", command=lambda fi=f_info: self.on_select(fi))
+            btn.pack(fill="x", pady=1)
