@@ -1,15 +1,20 @@
 import os
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 FONT_CATS = [
     "Все (Кириллица + Латиница)",
-    "Динамические и ударные",
     "Смешные и комические",
+    "Динамические и ударные",
     "Царственные и классика",
     "Военные и строгие",
     "Рукописные и почерк",
 ]
+
+def _get_bundled_dir():
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, "bundled_fonts")
 
 def _supports_ru_en(font_path):
     try:
@@ -23,48 +28,45 @@ def _supports_ru_en(font_path):
         a_ru, a_en, a_bx = np.array(im_ru), np.array(im_en), np.array(im_box)
         if np.sum(a_ru > 50) < 8 or np.sum(a_en > 50) < 8:
             return False
-        if np.array_equal(a_ru, a_bx):
-            return False
-        return True
+        return not np.array_equal(a_ru, a_bx)
     except Exception:
         return False
 
 def _classify_font(name_low):
-    if any(k in name_low for k in ["impact", "black", "heavy", "ultra", "extra", "bebas", "anton", "franklin", "montserrat", "rubik"]):
-        return "Динамические и ударные"
-    if any(k in name_low for k in ["comic", "lobster", "pacifico", "caveat", "marck", "bad", "joker", "chiller", "curlz"]):
+    if any(k in name_low for k in ["comic", "lobster", "pacifico", "pangolin", "neucha", "amatic", "comfortaa", "joker", "chiller", "curlz"]):
         return "Смешные и комические"
+    if any(k in name_low for k in ["impact", "russo", "rubik", "oswald", "black", "heavy", "ultra", "extra", "bebas", "anton", "franklin", "montserrat"]):
+        return "Динамические и ударные"
     if any(k in name_low for k in ["georgia", "times", "palatino", "garamond", "cambria", "book", "serif", "playfair", "cinzel", "constan"]):
         return "Царственные и классика"
-    if any(k in name_low for k in ["consola", "cour", "mono", "lucida", "bahnschrift", "tahoma", "verdana", "arial", "calibri", "segoe", "trebuc"]):
+    if any(k in name_low for k in ["consola", "cour", "mono", "press", "lucida", "bahnschrift", "tahoma", "verdana", "arial", "calibri", "segoe", "trebuc"]):
         return "Военные и строгие"
-    if any(k in name_low for k in ["script", "brush", "hand", "italic", "segoepr", "segoesc", "gabriola", "freestyle"]):
+    if any(k in name_low for k in ["script", "caveat", "marck", "bad", "brush", "hand", "italic", "segoepr", "segoesc", "gabriola", "freestyle"]):
         return "Рукописные и почерк"
     return "Динамические и ударные"
 
 def scan_bilingual_fonts():
-    fonts_dir = os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")
-    found = []
-    seen = set()
-    if not os.path.isdir(fonts_dir):
-        return found
+    dirs = [_get_bundled_dir(), os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")]
+    found, seen = [], set()
 
-    for fn in sorted(os.listdir(fonts_dir)):
-        if not fn.lower().endswith((".ttf", ".otf")):
+    for d in dirs:
+        if not os.path.isdir(d):
             continue
-        full = os.path.join(fonts_dir, fn)
-        try:
-            f_obj = ImageFont.truetype(full, 20)
-            fam, style = f_obj.getname()
-            label = f"{fam} ({style})" if style and style.lower() != "regular" else fam
-            if label in seen:
+        for fn in sorted(os.listdir(d)):
+            if not fn.lower().endswith((".ttf", ".otf")):
                 continue
-            if _supports_ru_en(full):
-                seen.add(label)
-                cat = _classify_font(label.lower())
-                found.append({"name": label, "path": full, "cat": cat})
-        except Exception:
-            continue
+            full = os.path.join(d, fn)
+            try:
+                f_obj = ImageFont.truetype(full, 20)
+                fam, style = f_obj.getname()
+                label = f"{fam} ({style})" if style and style.lower() != "regular" else fam
+                if label in seen:
+                    continue
+                if _supports_ru_en(full):
+                    seen.add(label)
+                    found.append({"name": label, "path": full, "cat": _classify_font(label.lower())})
+            except Exception:
+                continue
     return found
 
 def render_font_badge(font_info, width=250, height=34):
