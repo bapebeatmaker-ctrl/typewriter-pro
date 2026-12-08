@@ -36,7 +36,7 @@ class VisualFontPicker(tk.Frame):
         if cat == RANSOM_LABEL and app is not None:
             app.ransom_seed = random.randint(1, 9999999)
             app.rp.badge_var.set("Вырезки из газет (Ransom Note)")
-            app.rp.snd_var.set("Newspaper Rustle (Бумага)")
+            app.rp.snd_var.set("Газета: Хруст и отрыв")
             app._update_preview()
         self.refresh()
 
