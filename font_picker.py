@@ -31,8 +31,8 @@ class VisualFontPicker(tk.Frame):
 
     def _on_cat_change(self, e=None):
         cat = self.cat_var.get()
-        app = self.master.master
-        if cat == RANSOM_LABEL and hasattr(app, "rp"):
+        app = getattr(self.winfo_toplevel(), "app_ref", None)
+        if cat == RANSOM_LABEL and app is not None:
             app.rp.badge_var.set("Вырезки из газет (Ransom Note)")
             app.rp.snd_var.set("Newspaper Rustle (Бумага)")
             app._update_preview()
