@@ -14,6 +14,7 @@ from ui_panels import RightControlPanel
 class TypewriterProApp:
     def __init__(self, root):
         self.root = root
+        self.root.app_ref = self
         self.root.title("TYPEWRITER PRO — Кириллица / Латиница + Синхронный Звук")
         self.root.geometry("1140x740")
         self.root.configure(bg="#13151a")
