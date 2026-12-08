@@ -29,6 +29,8 @@ MAGAZINE_CUTOUTS = [
     ((216, 180, 254), (24, 24, 27), (255, 255, 255)),
     ((220, 38, 38), (250, 204, 21), (20, 20, 20)),
     ((203, 213, 225), (15, 23, 42), None),
+    ((13, 148, 136), (255, 255, 255), (10, 30, 28)),
+    ((147, 51, 234), (250, 204, 21), (20, 10, 30)),
 ]
 
 def build_typing_timeline(text, speed_pct, humanize=True):
@@ -61,8 +63,8 @@ def _get_font_pool(fallback_path):
             pool.append(p)
     return pool if pool else [fallback_path]
 
-def _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha):
-    rng = random.Random(888)
+def _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha, seed=888):
+    rng = random.Random(seed)
     pool = _get_font_pool(font_path)
     sz = max(26, font_size * 2)
     step_y = int(sz * 1.42)
@@ -119,14 +121,15 @@ def _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha):
             cur_x += adv
         cur_y += step_y
 
-def render_frame_2x(w, h, visible_text, cursor_on, font_path, font_size, text_col, badge_idx, badge_col, badge_alpha, stroke_w):
+def render_frame_2x(w, h, visible_text, cursor_pos, cursor_on, font_path, font_size, text_col, badge_idx, badge_col, badge_alpha, stroke_w, seed=888):
     W, H = w * 2, h * 2
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    disp = visible_text + ("|" if cursor_on else "")
+    pos = max(0, min(len(visible_text), cursor_pos))
+    disp = (visible_text[:pos] + "|" + visible_text[pos:]) if cursor_on else visible_text
     lines = disp.split("\n") if disp else [""]
 
     if badge_idx == 6:
-        _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha)
+        _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha, seed=seed)
         return canvas.resize((w, h), Image.Resampling.LANCZOS)
 
     draw = ImageDraw.Draw(canvas, "RGBA")
@@ -181,8 +184,9 @@ def export_transparent_video(out_path, w, h, text, cfg):
     for f_idx in range(total_frames):
         t_now = f_idx / fps
         typed_count = sum(1 for ev_t, _ in events if ev_t <= t_now)
-        im = render_frame_2x(w, h, text[:typed_count], (int(t_now * 2.5) % 2 == 0), cfg["font_path"], cfg["font_size"],
-                             cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"])
+        sub = text[:typed_count]
+        im = render_frame_2x(w, h, sub, len(sub), (int(t_now * 2.5) % 2 == 0), cfg["font_path"], cfg["font_size"],
+                             cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
         im.save(os.path.join(tmp_dir, f"f_{f_idx:05d}.png"), "PNG")
 
     if out_path.lower().endswith(".webm"):
