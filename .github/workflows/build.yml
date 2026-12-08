@@ -1,0 +1,16 @@
+name: Build TYPEWRITER PRO EXE
+on: [push]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
+      - run: pyinstaller --onefile --windowed --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --name "TYPEWRITER_PRO" typewriter_app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TYPEWRITER_PRO_Windows
+          path: dist/TYPEWRITER_PRO.exe
