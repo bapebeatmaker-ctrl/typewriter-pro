@@ -2,6 +2,8 @@ import tkinter as tk
 from tkinter import ttk
 from font_engine import FONT_CATS, render_font_badge
 
+RANSOM_LABEL = "Газетные вырезки (Ransom Note)"
+
 class VisualFontPicker(tk.Frame):
     def __init__(self, parent, fonts_list, on_select):
         super().__init__(parent, bg="#1c1f26")
@@ -9,10 +11,11 @@ class VisualFontPicker(tk.Frame):
         self.on_select = on_select
         self.badges = []
 
-        self.cat_var = tk.StringVar(value=FONT_CATS[0])
-        cb = ttk.Combobox(self, textvariable=self.cat_var, values=FONT_CATS, state="readonly")
+        cats = [FONT_CATS[0], RANSOM_LABEL] + FONT_CATS[1:]
+        self.cat_var = tk.StringVar(value=cats[0])
+        cb = ttk.Combobox(self, textvariable=self.cat_var, values=cats, state="readonly")
         cb.pack(fill="x", padx=6, pady=(6, 4))
-        cb.bind("<<ComboboxSelected>>", lambda e: self.refresh())
+        cb.bind("<<ComboboxSelected>>", self._on_cat_change)
 
         wrap = tk.Frame(self, bg="#1c1f26")
         wrap.pack(fill="both", expand=True, padx=6, pady=4)
@@ -26,12 +29,21 @@ class VisualFontPicker(tk.Frame):
         sb.pack(side="right", fill="y")
         self.refresh()
 
+    def _on_cat_change(self, e=None):
+        cat = self.cat_var.get()
+        app = self.master.master
+        if cat == RANSOM_LABEL and hasattr(app, "rp"):
+            app.rp.badge_var.set("Вырезки из газет (Ransom Note)")
+            app.rp.snd_var.set("Newspaper Rustle (Бумага)")
+            app._update_preview()
+        self.refresh()
+
     def refresh(self):
         for w in self.inner.winfo_children():
             w.destroy()
         self.badges.clear()
         cat = self.cat_var.get()
-        items = self.all_fonts if cat == FONT_CATS[0] else [f for f in self.all_fonts if f["cat"] == cat]
+        items = self.all_fonts if cat in (FONT_CATS[0], RANSOM_LABEL) else [f for f in self.all_fonts if f["cat"] == cat]
         for f_info in items[:90]:
             img = render_font_badge(f_info, width=255, height=34)
             self.badges.append(img)
