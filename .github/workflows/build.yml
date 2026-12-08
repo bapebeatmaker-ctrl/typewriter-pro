@@ -8,8 +8,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Download Cyrillic Fonts Pack
+        run: |
+          mkdir bundled_fonts
+          $base = "https://githubusercontent.com${EMPTY}/google/fonts/main/ofl"
+          $urls = @(
+            "$base/lobster/Lobster-Regular.ttf",
+            "$base/caveat/Caveat%5Bwght%5D.ttf",
+            "$base/russoone/RussoOne-Regular.ttf",
+            "$base/rubikmonoone/RubikMonoOne-Regular.ttf",
+            "$base/badscript/BadScript-Regular.ttf",
+            "$base/marckscript/MarckScript-Regular.ttf",
+            "$base/neucha/Neucha-Regular.ttf",
+            "$base/pangolin/Pangolin-Regular.ttf",
+            "$base/pressstart2p/PressStart2P-Regular.ttf",
+            "$base/amaticsc/AmaticSC-Bold.ttf",
+            "$base/comfortaa/Comfortaa%5Bwght%5D.ttf",
+            "$base/pacifico/Pacifico-Regular.ttf",
+            "$base/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf",
+            "$base/oswald/Oswald%5Bwght%5D.ttf"
+          )
+          foreach ($u in $urls) {
+            $fn = Split-Path $u -Leaf
+            try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts\$fn" } catch {}
+          }
       - run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
-      - run: pyinstaller --onefile --windowed --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --name "TYPEWRITER_PRO" typewriter_app.py
+      - run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --name "TYPEWRITER_PRO" typewriter_app.py
       - uses: actions/upload-artifact@v4
         with:
           name: TYPEWRITER_PRO_Windows
