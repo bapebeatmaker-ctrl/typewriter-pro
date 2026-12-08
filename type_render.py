@@ -1,0 +1,112 @@
+import os
+import random
+import tempfile
+import subprocess
+from PIL import Image, ImageDraw, ImageFont
+import soundfile as sf
+import imageio_ffmpeg
+from kbd_sound import build_synced_audio
+
+BADGE_STYLES = [
+    "Без плашки (Прозрачный фон)",
+    "Прямоугольник (Чёткий)",
+    "Скруглённый прямоугольник",
+    "Вытянутый овал (Капсула)",
+    "Кибер-скос (Срезанные углы)",
+    "Построчная лента (За текстом)",
+]
+
+def build_typing_timeline(text, speed_pct, humanize=True):
+    if not text:
+        text = "ПРИВЕТ! TYPEWRITER PRO"
+    base_delay = 0.24 - (speed_pct / 100.0) * 0.215
+    rng = random.Random(101)
+    events = []
+    t = 0.15
+    for ch in text:
+        events.append((t, ch))
+        step = base_delay * (rng.uniform(0.65, 1.45) if humanize else 1.0)
+        if ch in ".,!?;:":
+            step += base_delay * 2.2
+        elif ch == "\n":
+            step += base_delay * 2.8
+        t += max(0.018, step)
+    total_dur = t + 1.4
+    return events, total_dur
+
+def render_frame_2x(w, h, visible_text, cursor_on, font_path, font_size, text_col, badge_idx, badge_col, badge_alpha, stroke_w):
+    W, H = w * 2, h * 2
+    canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    try:
+        font = ImageFont.truetype(font_path, max(16, font_size * 2))
+    except Exception:
+        font = ImageFont.load_default()
+
+    disp = visible_text + ("|" if cursor_on else "")
+    lines = disp.split("\n") if disp else [""]
+    line_heights, line_widths = [], []
+    for ln in lines:
+        bbox = draw.textbbox((0, 0), ln if ln else " ", font=font)
+        line_widths.append(bbox[2] - bbox[0])
+        line_heights.append(int((bbox[3] - bbox[1]) * 1.28))
+
+    max_w = max(line_widths) if line_widths else 40
+    tot_h = sum(line_heights) if line_heights else 40
+    pad_x, pad_y = int(font_size * 0.9), int(font_size * 0.55)
+    bx0, by0 = (W - max_w) // 2 - pad_x, (H - tot_h) // 2 - pad_y
+    bx1, by1 = (W + max_w) // 2 + pad_x, (H + tot_h) // 2 + pad_y
+    b_rgba = (*badge_col, int(badge_alpha * 2.55))
+
+    if badge_idx == 1:
+        draw.rectangle([bx0, by0, bx1, by1], fill=b_rgba)
+    elif badge_idx == 2:
+        draw.rounded_rectangle([bx0, by0, bx1, by1], radius=int(font_size * 0.65), fill=b_rgba)
+    elif badge_idx == 3:
+        draw.rounded_rectangle([bx0, by0, bx1, by1], radius=(by1 - by0) // 2, fill=b_rgba)
+    elif badge_idx == 4:
+        cut = int(font_size * 0.7)
+        poly = [(bx0 + cut, by0), (bx1, by0), (bx1, by1 - cut), (bx1 - cut, by1), (bx0, by1), (bx0, by0 + cut)]
+        draw.polygon(poly, fill=b_rgba)
+
+    cur_y = (H - tot_h) // 2
+    for idx, ln in enumerate(lines):
+        lw, lh = line_widths[idx], line_heights[idx]
+        lx = (W - lw) // 2
+        if badge_idx == 5 and ln.strip():
+            draw.rounded_rectangle([lx - pad_x // 2, cur_y - 4, lx + lw + pad_x // 2, cur_y + lh - 4], radius=12, fill=b_rgba)
+        draw.text((lx, cur_y), ln, font=font, fill=(*text_col, 255), stroke_width=stroke_w * 2, stroke_fill=(0, 0, 0, 255))
+        cur_y += lh
+
+    return canvas.resize((w, h), Image.Resampling.LANCZOS)
+
+def export_transparent_video(out_path, w, h, text, cfg):
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    events, total_dur = build_typing_timeline(text, cfg["speed"], cfg["humanize"])
+    audio = build_synced_audio(events, total_dur, cfg["sound_idx"], cfg["custom_wav"], sr=48000)
+
+    tmp_dir = tempfile.mkdtemp()
+    wav_path = os.path.join(tmp_dir, "sound.wav")
+    sf.write(wav_path, audio, 48000, subtype="PCM_24")
+
+    fps = 30
+    total_frames = int(total_dur * fps)
+    for f_idx in range(total_frames):
+        t_now = f_idx / fps
+        typed_count = sum(1 for ev_t, _ in events if ev_t <= t_now)
+        vis_txt = text[:typed_count]
+        cursor = (int(t_now * 2.5) % 2 == 0)
+        im = render_frame_2x(w, h, vis_txt, cursor, cfg["font_path"], cfg["font_size"],
+                             cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"])
+        im.save(os.path.join(tmp_dir, f"f_{f_idx:05d}.png"), "PNG")
+
+    if out_path.lower().endswith(".webm"):
+        cmd = [ffmpeg, "-y", "-framerate", str(fps), "-i", os.path.join(tmp_dir, "f_%05d.png"),
+               "-i", wav_path, "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "4M", "-c:a", "libopus", out_path]
+    else:
+        cmd = [ffmpeg, "-y", "-framerate", str(fps), "-i", os.path.join(tmp_dir, "f_%05d.png"),
+               "-i", wav_path, "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le",
+               "-c:a", "pcm_s24le", out_path]
+
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
