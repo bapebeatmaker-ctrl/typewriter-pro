@@ -5,16 +5,22 @@ import soundfile as sf
 SOUND_PROFILES = [
     "iPhone Tap (iOS)", "Android Gboard", "Mechanical Blue",
     "Thocky Custom", "Vintage Typewriter", "MacBook Laptop",
-    "Sci-Fi Terminal", "8-Bit Retro", "Свой WAV файл"
+    "Sci-Fi Terminal", "8-Bit Retro", "Newspaper Rustle (Бумага)", "Свой WAV файл"
 ]
 
 def _synth_click(profile, sr, is_space=False, is_enter=False, pitch_var=1.0):
-    dur = 0.085 if is_enter else (0.065 if is_space else 0.045)
+    dur = 0.14 if "Newspaper" in profile else (0.085 if is_enter else (0.065 if is_space else 0.045))
     t = np.linspace(0, dur, int(sr * dur), endpoint=False, dtype=np.float32)
-    env = np.exp(-t * (45.0 if is_enter else 75.0))
+    env = np.exp(-t * (28.0 if "Newspaper" in profile else (45.0 if is_enter else 75.0)))
     noise = np.random.uniform(-1.0, 1.0, len(t)).astype(np.float32)
 
-    if "iPhone" in profile:
+    if "Newspaper" in profile:
+        # Хруст и шуршание газетной бумаги (полосно-пропускающий шум + микро-треск)
+        diff1 = np.diff(noise, prepend=0.0)
+        crackle = (np.abs(noise) > 0.78).astype(np.float32) * noise * 1.8
+        mod = 0.6 + 0.4 * np.sin(2 * np.pi * (38.0 * pitch_var) * t)
+        sig = (diff1 * 0.65 + crackle * 0.55) * mod * (1.25 if is_enter else 0.95)
+    elif "iPhone" in profile:
         f = (1150.0 if is_space else 1650.0) * pitch_var
         sig = np.sin(2 * np.pi * f * t) * np.exp(-t * 180.0) * 0.75 + noise * np.exp(-t * 260.0) * 0.25
     elif "Android" in profile:
@@ -67,7 +73,7 @@ def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000
         pos = int(t_sec * sr)
         if pos >= n_samples:
             continue
-        p_var = rng.uniform(0.94, 1.06)
+        p_var = rng.uniform(0.92, 1.08)
         vol = rng.uniform(0.75, 1.0)
         if custom_data is not None:
             step = max(1, int(round(1.0 / p_var)))
@@ -75,7 +81,7 @@ def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000
         else:
             smp = _synth_click(prof, sr, is_space=(ch == " "), is_enter=(ch == "\n"), pitch_var=p_var) * vol
 
-        pan = rng.uniform(-0.18, 0.18)
+        pan = rng.uniform(-0.22, 0.22)
         end = min(n_samples, pos + len(smp))
         seg = smp[:end - pos]
         stereo[pos:end, 0] += seg * (1.0 - max(0.0, pan))
