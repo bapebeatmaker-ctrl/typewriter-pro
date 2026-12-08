@@ -23,6 +23,8 @@ class TypewriterProApp:
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
         self.cur_font = self.fonts[0]
         self.text_str = "ПРИВЕТ! ЭТО\nTYPEWRITER PRO"
+        self.cursor_idx = len(self.text_str)
+        self.ransom_seed = random.randint(1, 9999999)
         self.text_col, self.badge_col = (255, 255, 255), (220, 38, 38)
         self.custom_wav, self.playing = None, False
         self._build_ui()
@@ -49,7 +51,7 @@ class TypewriterProApp:
         tk.Button(bot, text="⚡ RANDOM", bg="#dc2626", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.randomize_all).place(x=207, y=12, width=115, height=38)
         self.save_btn = tk.Button(bot, text="СОХРАНИТЬ MOV (АЛЬФА)", bg="#10b981", fg="white", font=("Arial", 9, "bold"), relief="flat", cursor="hand2", command=self.save_video)
         self.save_btn.place(x=332, y=12, width=166, height=38)
-        self.status = tk.Label(bot, text="Кликни на экран по центру и печатай свой текст!", bg="#1c1f26", fg="#94a3b8", font=("Arial", 9))
+        self.status = tk.Label(bot, text="Стрелки ← → ↑ ↓ двигают курсор в тексте | ⚡ RANDOM меняет цвета букв", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
 
         self.rp = RightControlPanel(self.root, self)
@@ -57,6 +59,7 @@ class TypewriterProApp:
 
     def _set_font(self, f_info):
         self.cur_font = f_info
+        self.ransom_seed = random.randint(1, 9999999)
         self.status.configure(text=f"Шрифт: {f_info['name']}")
         self._update_preview()
 
@@ -73,22 +76,59 @@ class TypewriterProApp:
             p = filedialog.askopenfilename(filetypes=[("WAV Audio", "*.wav")])
             if p: self.custom_wav = p
 
+    def _move_vert(self, delta):
+        lines = self.text_str.split("\n")
+        acc, r, c = 0, 0, 0
+        for i, ln in enumerate(lines):
+            if acc + len(ln) >= self.cursor_idx:
+                r, c = i, self.cursor_idx - acc
+                break
+            acc += len(ln) + 1
+        nr = max(0, min(len(lines) - 1, r + delta))
+        nc = min(len(lines[nr]), c)
+        self.cursor_idx = sum(len(lines[i]) + 1 for i in range(nr)) + nc
+
     def _on_key_type(self, e):
         if self.playing: return
-        if e.keysym == "BackSpace": self.text_str = self.text_str[:-1]
-        elif e.keysym == "Return": self.text_str += "\n"
-        elif e.char and ord(e.char) >= 32: self.text_str += e.char
+        ks = e.keysym
+        if ks == "Left": self.cursor_idx = max(0, self.cursor_idx - 1)
+        elif ks == "Right": self.cursor_idx = min(len(self.text_str), self.cursor_idx + 1)
+        elif ks == "Up": self._move_vert(-1)
+        elif ks == "Down": self._move_vert(1)
+        elif ks == "Home":
+            nl = self.text_str.rfind("\n", 0, self.cursor_idx)
+            self.cursor_idx = 0 if nl == -1 else nl + 1
+        elif ks == "End":
+            nl = self.text_str.find("\n", self.cursor_idx)
+            self.cursor_idx = len(self.text_str) if nl == -1 else nl
+        elif ks == "BackSpace":
+            if self.cursor_idx > 0:
+                self.text_str = self.text_str[:self.cursor_idx - 1] + self.text_str[self.cursor_idx:]
+                self.cursor_idx -= 1
+                if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
+        elif ks == "Delete":
+            if self.cursor_idx < len(self.text_str):
+                self.text_str = self.text_str[:self.cursor_idx] + self.text_str[self.cursor_idx + 1:]
+        elif ks == "Return":
+            self.text_str = self.text_str[:self.cursor_idx] + "\n" + self.text_str[self.cursor_idx:]
+            self.cursor_idx += 1
+        elif e.char and ord(e.char) >= 32:
+            if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
+            self.text_str = self.text_str[:self.cursor_idx] + e.char + self.text_str[self.cursor_idx:]
+            self.cursor_idx += 1
         else: return
         self._update_preview()
 
     def randomize_all(self):
-        self.cur_font = random.choice(self.fonts)
-        self.rp.badge_var.set(random.choice(BADGE_STYLES))
-        self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
+        self.ransom_seed = random.randint(1, 9999999)
+        if self.rp.badge_var.get() != "Вырезки из газет (Ransom Note)":
+            self.cur_font = random.choice(self.fonts)
+            self.rp.badge_var.set(random.choice(BADGE_STYLES))
+            self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
-        self.status.configure(text=f"Рандом: {self.cur_font['name']} | {self.rp.snd_var.get()}")
+        self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()}")
         self._update_preview()
         if not self.playing: self.toggle_play()
 
@@ -99,14 +139,17 @@ class TypewriterProApp:
             "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()),
             "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": self.rp.stroke_w.get(),
             "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(),
-            "sound_idx": SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav
+            "sound_idx": SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav,
+            "seed": self.ransom_seed
         }
 
-    def _update_preview(self, vis_txt=None, cursor=True):
+    def _update_preview(self, vis_txt=None, c_pos=None, cursor=True):
         cfg = self._get_cfg()
-        im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, cursor,
-                             cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"],
-                             cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"])
+        txt = self.text_str if vis_txt is None else vis_txt
+        pos = self.cursor_idx if c_pos is None else c_pos
+        im = render_frame_2x(cfg["w"], cfg["h"], txt, pos, cursor, cfg["font_path"], cfg["font_size"],
+                             cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"],
+                             cfg["stroke"], seed=cfg["seed"])
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
         bg = Image.new("RGBA", im.size, (26, 30, 38, 255))
         self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(bg, im))
@@ -128,7 +171,7 @@ class TypewriterProApp:
             if el >= total_dur:
                 self.playing = False; self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
             cnt = sum(1 for ev_t, _ in events if ev_t <= el)
-            self._update_preview(txt[:cnt], cursor=(int(el * 2.5) % 2 == 0))
+            self._update_preview(txt[:cnt], cnt, cursor=(int(el * 2.5) % 2 == 0))
             self.root.after(30, step)
         step()
 
