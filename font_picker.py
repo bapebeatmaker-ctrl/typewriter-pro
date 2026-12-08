@@ -1,3 +1,4 @@
+import random
 import tkinter as tk
 from tkinter import ttk
 from font_engine import FONT_CATS, render_font_badge
@@ -33,6 +34,7 @@ class VisualFontPicker(tk.Frame):
         cat = self.cat_var.get()
         app = getattr(self.winfo_toplevel(), "app_ref", None)
         if cat == RANSOM_LABEL and app is not None:
+            app.ransom_seed = random.randint(1, 9999999)
             app.rp.badge_var.set("Вырезки из газет (Ransom Note)")
             app.rp.snd_var.set("Newspaper Rustle (Бумага)")
             app._update_preview()
