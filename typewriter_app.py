@@ -19,7 +19,6 @@ class TypewriterProApp:
         self.root.geometry("1140x740")
         self.root.configure(bg="#13151a")
         self.root.resizable(False, False)
-
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
         self.cur_font = self.fonts[0]
         self.text_str = "ПРИВЕТ! ЭТО\nTYPEWRITER PRO"
@@ -36,14 +35,12 @@ class TypewriterProApp:
         tk.Label(left, text="ШРИФТЫ (RU + EN)", bg="#1c1f26", fg="#94a3b8", font=("Arial", 10, "bold")).pack(anchor="w", padx=10, pady=(10, 2))
         self.picker = VisualFontPicker(left, self.fonts, self._set_font)
         self.picker.pack(fill="both", expand=True)
-
         mid = tk.Frame(self.root, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
         mid.place(x=316, y=14, width=510, height=610)
         self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0, cursor="xterm")
         self.canvas.place(x=6, y=6, width=494, height=594)
         self.canvas.bind("<Button-1>", lambda e: self.canvas.focus_set())
         self.root.bind("<Key>", self._on_key_type)
-
         bot = tk.Frame(self.root, bg="#1c1f26")
         bot.place(x=316, y=634, width=510, height=92)
         self.play_btn = tk.Button(bot, text="▶ PLAY СО ЗВУКОМ", bg="#3b82f6", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.toggle_play)
@@ -53,15 +50,12 @@ class TypewriterProApp:
         self.save_btn.place(x=332, y=12, width=166, height=38)
         self.status = tk.Label(bot, text="Стрелки ← → ↑ ↓ двигают курсор в тексте | ⚡ RANDOM меняет цвета букв", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
-
         self.rp = RightControlPanel(self.root, self)
         self.rp.place(x=838, y=14, width=286, height=712)
 
     def _set_font(self, f_info):
-        self.cur_font = f_info
-        self.ransom_seed = random.randint(1, 9999999)
-        self.status.configure(text=f"Шрифт: {f_info['name']}")
-        self._update_preview()
+        self.cur_font, self.ransom_seed = f_info, random.randint(1, 9999999)
+        self.status.configure(text=f"Шрифт: {f_info['name']}"); self._update_preview()
 
     def _pick_tcol(self):
         c = colorchooser.askcolor()[0]
@@ -72,21 +66,17 @@ class TypewriterProApp:
         if c: self.badge_col = tuple(map(int, c)); self._update_preview()
 
     def _on_snd_change(self, e=None):
-        if self.rp.snd_var.get() == "Свой WAV файл":
-            p = filedialog.askopenfilename(filetypes=[("WAV Audio", "*.wav")])
-            if p: self.custom_wav = p
+        if "Свой звук" in self.rp.snd_var.get():
+            p = filedialog.askopenfilename(filetypes=[("Любое аудио", "*.mp3 *.wav *.ogg *.flac *.m4a *.aac"), ("Все файлы", "*.*")])
+            if p: self.custom_wav = p; self.status.configure(text=f"Свой звук: {p.split('/')[-1].split(chr(92))[-1]}")
 
     def _move_vert(self, delta):
-        lines = self.text_str.split("\n")
-        acc, r, c = 0, 0, 0
+        lines, acc, r, c = self.text_str.split("\n"), 0, 0, 0
         for i, ln in enumerate(lines):
-            if acc + len(ln) >= self.cursor_idx:
-                r, c = i, self.cursor_idx - acc
-                break
+            if acc + len(ln) >= self.cursor_idx: r, c = i, self.cursor_idx - acc; break
             acc += len(ln) + 1
         nr = max(0, min(len(lines) - 1, r + delta))
-        nc = min(len(lines[nr]), c)
-        self.cursor_idx = sum(len(lines[i]) + 1 for i in range(nr)) + nc
+        self.cursor_idx = sum(len(lines[i]) + 1 for i in range(nr)) + min(len(lines[nr]), c)
 
     def _on_key_type(self, e):
         if self.playing: return
@@ -95,84 +85,54 @@ class TypewriterProApp:
         elif ks == "Right": self.cursor_idx = min(len(self.text_str), self.cursor_idx + 1)
         elif ks == "Up": self._move_vert(-1)
         elif ks == "Down": self._move_vert(1)
-        elif ks == "Home":
-            nl = self.text_str.rfind("\n", 0, self.cursor_idx)
-            self.cursor_idx = 0 if nl == -1 else nl + 1
-        elif ks == "End":
-            nl = self.text_str.find("\n", self.cursor_idx)
-            self.cursor_idx = len(self.text_str) if nl == -1 else nl
-        elif ks == "BackSpace":
-            if self.cursor_idx > 0:
-                self.text_str = self.text_str[:self.cursor_idx - 1] + self.text_str[self.cursor_idx:]
-                self.cursor_idx -= 1
-                if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
-        elif ks == "Delete":
-            if self.cursor_idx < len(self.text_str):
-                self.text_str = self.text_str[:self.cursor_idx] + self.text_str[self.cursor_idx + 1:]
+        elif ks == "Home": nl = self.text_str.rfind("\n", 0, self.cursor_idx); self.cursor_idx = 0 if nl == -1 else nl + 1
+        elif ks == "End": nl = self.text_str.find("\n", self.cursor_idx); self.cursor_idx = len(self.text_str) if nl == -1 else nl
+        elif ks == "BackSpace" and self.cursor_idx > 0:
+            self.text_str = self.text_str[:self.cursor_idx - 1] + self.text_str[self.cursor_idx:]; self.cursor_idx -= 1
+            if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
+        elif ks == "Delete" and self.cursor_idx < len(self.text_str):
+            self.text_str = self.text_str[:self.cursor_idx] + self.text_str[self.cursor_idx + 1:]
         elif ks == "Return":
-            self.text_str = self.text_str[:self.cursor_idx] + "\n" + self.text_str[self.cursor_idx:]
-            self.cursor_idx += 1
+            self.text_str = self.text_str[:self.cursor_idx] + "\n" + self.text_str[self.cursor_idx:]; self.cursor_idx += 1
         elif e.char and ord(e.char) >= 32:
             if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
-            self.text_str = self.text_str[:self.cursor_idx] + e.char + self.text_str[self.cursor_idx:]
-            self.cursor_idx += 1
+            self.text_str = self.text_str[:self.cursor_idx] + e.char + self.text_str[self.cursor_idx:]; self.cursor_idx += 1
         else: return
         self._update_preview()
 
     def randomize_all(self):
         self.ransom_seed = random.randint(1, 9999999)
         if self.rp.badge_var.get() != "Вырезки из газет (Ransom Note)":
-            self.cur_font = random.choice(self.fonts)
-            self.rp.badge_var.set(random.choice(BADGE_STYLES))
-            self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
+            self.cur_font = random.choice(self.fonts); self.rp.badge_var.set(random.choice(BADGE_STYLES)); self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
-        self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()}")
-        self._update_preview()
+        self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()}"); self._update_preview()
         if not self.playing: self.toggle_play()
 
     def _get_cfg(self):
         w, h = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
-        return {
-            "w": w, "h": h, "font_path": self.cur_font["path"], "font_size": self.rp.f_size.get(),
-            "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()),
-            "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": self.rp.stroke_w.get(),
-            "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(),
-            "sound_idx": SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav,
-            "seed": self.ransom_seed
-        }
+        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": self.rp.f_size.get(), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": self.rp.stroke_w.get(), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
 
     def _update_preview(self, vis_txt=None, c_pos=None, cursor=True):
         cfg = self._get_cfg()
-        txt = self.text_str if vis_txt is None else vis_txt
-        pos = self.cursor_idx if c_pos is None else c_pos
-        im = render_frame_2x(cfg["w"], cfg["h"], txt, pos, cursor, cfg["font_path"], cfg["font_size"],
-                             cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"],
-                             cfg["stroke"], seed=cfg["seed"])
+        im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, self.cursor_idx if c_pos is None else c_pos, cursor, cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
-        bg = Image.new("RGBA", im.size, (26, 30, 38, 255))
-        self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(bg, im))
-        self.canvas.delete("all")
-        self.canvas.create_image(247, 297, image=self.tk_img, anchor="center")
+        self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(Image.new("RGBA", im.size, (26, 30, 38, 255)), im))
+        self.canvas.delete("all"); self.canvas.create_image(247, 297, image=self.tk_img, anchor="center")
 
     def toggle_play(self):
-        if self.playing:
-            self.playing = False; sd.stop(); self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
-        cfg = self._get_cfg()
-        txt = self.text_str or "TYPEWRITER PRO"
+        if self.playing: self.playing = False; sd.stop(); self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
+        cfg, txt = self._get_cfg(), self.text_str or "TYPEWRITER PRO"
         events, total_dur = build_typing_timeline(txt, cfg["speed"], cfg["humanize"])
         audio = build_synced_audio(events, total_dur, cfg["sound_idx"], cfg["custom_wav"], sr=48000)
-        self.playing = True; self.play_btn.configure(text="■ СТОП"); sd.play(audio, 48000)
-        t0 = time.perf_counter()
+        self.playing = True; self.play_btn.configure(text="■ СТОП"); sd.play(audio, 48000); t0 = time.perf_counter()
         def step():
             if not self.playing: return
             el = time.perf_counter() - t0
-            if el >= total_dur:
-                self.playing = False; self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
+            if el >= total_dur: self.playing = False; self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
             cnt = sum(1 for ev_t, _ in events if ev_t <= el)
-            self._update_preview(txt[:cnt], cnt, cursor=(int(el * 2.5) % 2 == 0))
-            self.root.after(30, step)
+            self._update_preview(txt[:cnt], cnt, cursor=(int(el * 2.5) % 2 == 0)); self.root.after(30, step)
         step()
 
     def save_video(self):
@@ -180,10 +140,7 @@ class TypewriterProApp:
         if not p: return
         cfg, txt = self._get_cfg(), self.text_str or "TYPEWRITER PRO"
         self.save_btn.configure(state="disabled", text="РЕНДЕР...")
-        def w_fn():
-            export_transparent_video(p, cfg["w"], cfg["h"], txt, cfg)
-            self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
-        threading.Thread(target=w_fn, daemon=True).start()
+        threading.Thread(target=lambda: (export_transparent_video(p, cfg["w"], cfg["h"], txt, cfg), self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))), daemon=True).start()
 
 if __name__ == "__main__":
-    root = tk.Tk(); app = TypewriterProApp(root); root.mainloop()
+    root = tk.Tk(); TypewriterProApp(root); root.mainloop()
