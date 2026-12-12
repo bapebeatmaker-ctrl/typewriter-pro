@@ -17,8 +17,8 @@ try:
 except Exception:
     pass
 try:
-    from deep_translator.constants import LANGUAGES as GOOGLE_LANGUAGES
-    for name, code in GOOGLE_LANGUAGES.items():
+    from deep_translator import GoogleTranslator
+    for name, code in GoogleTranslator().get_supported_languages(as_dict=True).items():
         TARGET_LANGUAGES.setdefault(name.title(), code)
 except Exception:
     pass
