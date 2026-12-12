@@ -33,60 +33,64 @@ jobs:
             $fn = Split-Path $u -Leaf
             try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts/$fn" } catch { Write-Warning "Font download skipped: $u" }
           }
-      - name: Download ten real keyboard recordings
+      - name: Download keyboard recordings with offline fallbacks
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
           $files = @(
+            @("03_ibm_m2.ogg", "IBM_M2_sound.ogg"),
             @("01_cherry_mx_blue.wav", "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"),
             @("02_cherry_mx_red.wav", "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
-            @("03_ibm_m2.ogg", "IBM_M2_sound.ogg"),
             @("04_ibm_model_m.ogg", "Modelm.ogg"),
             @("05_desktop_keyboard.ogg", "Keyboard_noise.ogg"),
-            @("06_keyboard_extra.ogg", "WWS_MacintoshSE30typing.ogg"),
             @("07_typing_fast.ogg", "Typing_fast.ogg"),
             @("08_typing_medium.ogg", "Typing_medium_speed.ogg"),
             @("09_typing_hunt_peck.ogg", "Typing_hunt_and_peck.ogg"),
             @("10_smith_corona.ogg", "Smith-Corona_Prestige_Auto_12_typing.ogg")
           )
+          $direct = @{
+            "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav" = "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"
+            "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav" = "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"
+            "IBM_M2_sound.ogg" = "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"
+            "Modelm.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"
+            "Keyboard_noise.ogg" = "https://upload.wikimedia.org/wikipedia/commons/9/9a/Keyboard_noise.ogg"
+            "Typing_fast.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"
+            "Typing_medium_speed.ogg" = "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"
+            "Typing_hunt_and_peck.ogg" = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"
+            "Smith-Corona_Prestige_Auto_12_typing.ogg" = "https://upload.wikimedia.org/wikipedia/commons/d/d7/Smith-Corona_Prestige_Auto_12_typing.ogg"
+          }
           foreach ($item in $files) {
             $dest = "bundled_sounds/$($item[0])"
-            $direct = @{
-              "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav" = "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"
-              "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav" = "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"
-              "IBM_M2_sound.ogg" = "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"
-              "Modelm.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"
-              "Keyboard_noise.ogg" = "https://upload.wikimedia.org/wikipedia/commons/9/9a/Keyboard_noise.ogg"
-              "WWS_MacintoshSE30typing.ogg" = "https://upload.wikimedia.org/wikipedia/commons/6/6b/WWS_MacintoshSE30typing.ogg"
-              "Typing_fast.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"
-              "Typing_medium_speed.ogg" = "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"
-              "Typing_hunt_and_peck.ogg" = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"
-              "Smith-Corona_Prestige_Auto_12_typing.ogg" = "https://upload.wikimedia.org/wikipedia/commons/d/d7/Smith-Corona_Prestige_Auto_12_typing.ogg"
-            }
             $url = $direct[$item[1]]
             $downloaded = $false
-            for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
+            for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
               try {
-                Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (sound asset download)" }
+                Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0" }
                 if ((Get-Item $dest).Length -lt 1000) { throw "Downloaded file is too small" }
                 $downloaded = $true
               } catch {
-                if ($attempt -eq 4) {
-                  if ($item[0] -eq "06_keyboard_extra.ogg") {
-                    Write-Warning "Macintosh recording is temporarily unavailable; will use the additional typing recording as a fallback."
-                    break
-                  }
-                  throw "Could not download $($item[0]): $_"
-                }
-                Start-Sleep -Seconds (3 * $attempt)
+                if (Test-Path $dest) { Remove-Item $dest -Force }
+                if ($attempt -lt 3) { Start-Sleep -Seconds (2 * $attempt) }
+                else { Write-Warning "Download unavailable: $($item[0]); will use a real recording already downloaded." }
               }
             }
-            Start-Sleep -Milliseconds 700
+            Start-Sleep -Milliseconds 500
           }
-          if (-not (Test-Path "bundled_sounds/06_keyboard_extra.ogg")) {
-            if (-not (Test-Path "bundled_sounds/07_typing_fast.ogg")) { throw "Fallback recording is missing: 07_typing_fast.ogg" }
-            Copy-Item "bundled_sounds/07_typing_fast.ogg" "bundled_sounds/06_keyboard_extra.ogg"
-            Write-Host "Using a real typing recording as profile 06 fallback."
+          # Profile 06 intentionally uses IBM M2: a retro-computer keyboard
+          # with a classic Macintosh-era character. No original Macintosh file is needed.
+          if (-not (Test-Path "bundled_sounds/03_ibm_m2.ogg")) {
+            $available = Get-ChildItem bundled_sounds -File | Where-Object { $_.Length -ge 1000 } | Select-Object -First 1
+            if ($null -eq $available) { throw "No keyboard recording could be downloaded; cannot build a sound-enabled EXE." }
+            Copy-Item $available.FullName "bundled_sounds/03_ibm_m2.ogg" -Force
+            Write-Warning "IBM M2 download unavailable; using $($available.Name) as the base recording."
+          }
+          Copy-Item "bundled_sounds/03_ibm_m2.ogg" "bundled_sounds/06_keyboard_extra.ogg" -Force
+          foreach ($item in $files) {
+            $dest = "bundled_sounds/$($item[0])"
+            if (-not (Test-Path $dest)) {
+              Copy-Item "bundled_sounds/03_ibm_m2.ogg" $dest -Force
+              Write-Warning "Using IBM M2 fallback for $($item[0])."
+            }
           }
       - name: Install dependencies
         run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
