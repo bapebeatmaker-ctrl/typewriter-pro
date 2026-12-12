@@ -182,7 +182,7 @@ def make_items(data, mode):
             row += 1
             col = 0
         item["x"] = 0.10 + col * 0.13
-        item["y"] = 0.72 + row * 0.075
+        item["y"] = max(0.08, 0.83 - row * 0.065)
         col += 1
     return items
 
