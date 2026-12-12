@@ -136,7 +136,8 @@ class TypewriterProApp:
         mode = self.rp.subtitle_mode_var.get()
 
         def progress(value, message):
-            self.root.after(0, lambda m=message: self.status.configure(text=m))
+            if load_token == self.media_load_token:
+                self.root.after(0, lambda m=message: self.status.configure(text=m))
 
         def work():
             wav_path = None
@@ -458,7 +459,7 @@ class TypewriterProApp:
                 self.root.after(0, lambda: self.save_btn.configure(state="normal", text=("СОХРАНИТЬ MP4" if self.media_has_video else "СОХРАНИТЬ MOV (АЛЬФА)")))
                 self.root.after(0, lambda: self.status.configure(text="Сохранено: " + os.path.basename(path)))
             except Exception as exc:
-                self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
+                self.root.after(0, lambda: self.save_btn.configure(state="normal", text=("СОХРАНИТЬ MP4" if self.media_has_video else "СОХРАНИТЬ MOV (АЛЬФА)")))
                 self.root.after(0, lambda: messagebox.showerror("Экспорт субтитров", str(exc), parent=self.root))
 
         threading.Thread(target=work, daemon=True).start()
@@ -481,6 +482,7 @@ class TypewriterProApp:
         self.text_editor.place(x=6, y=27, width=494, height=105)
         self.canvas.place(x=6, y=138, width=494, height=462)
         self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ")
+        self.save_btn.configure(text="СОХРАНИТЬ MOV (АЛЬФА)")
         self.rp.subtitle_file_label.configure(text="или перетащи файл сюда", fg="#94a3b8")
         self.status.configure(text="Режим обычной печати")
         self._update_preview()
