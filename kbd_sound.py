@@ -17,12 +17,11 @@ SOUND_PROFILES = [
     "03. IBM M2 — классическая механическая",
     "04. IBM Model M — громкая механическая",
     "05. Офисная клавиатура — громкий набор",
-    "06. Ретро-компьютер — мягкий механический звук (IBM M2)",
+    "06. IBM Model F 122 — ретро-клавиатура 1984 года",
     "07. Быстрый набор — реальная запись",
     "08. Средний темп — реальная запись",
     "09. Медленный набор — hunt and peck",
     "10. Smith-Corona — электрическая печатная машинка",
-    "+ Свой звук (любой аудиоформат)",
 ]
 
 SOUND_FILES = [
@@ -31,7 +30,7 @@ SOUND_FILES = [
     "03_ibm_m2.ogg",
     "04_ibm_model_m.ogg",
     "05_desktop_keyboard.ogg",
-    "06_keyboard_extra.ogg",
+    "06_ibm_model_f.ogg",
     "07_typing_fast.ogg",
     "08_typing_medium.ogg",
     "09_typing_hunt_peck.ogg",
@@ -149,10 +148,10 @@ def _load_profile_samples(profile_idx, sr):
 def _load_custom_sound(path, sr, modified_time):
     # Собственный файл воспроизводится как загружен: без подмены тембра,
     # мелодии, синтеза и случайного изменения высоты.
-    data = _decode_audio(path, sr=sr, max_seconds=30)
+    data = _decode_audio(path, sr=sr, max_seconds=180)
     if len(data) == 0:
-        return np.zeros(int(sr * 0.08), dtype=np.float32)
-    return data[:int(sr * 0.5)].astype(np.float32)
+        return ()
+    return tuple(_extract_real_keypresses(data, sr))
 
 
 def _load_any_sound(path, sr=48000):
@@ -166,20 +165,13 @@ def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000
 
     custom_data = None
     samples = ()
-    if profile_idx == len(SOUND_PROFILES) - 1 and custom_wav and os.path.isfile(custom_wav):
+    if profile_idx == len(SOUND_FILES) and custom_wav and os.path.isfile(custom_wav):
         try:
-            custom_data = _load_any_sound(custom_wav, sr=sr)
+            samples = _load_any_sound(custom_wav, sr=sr)
         except Exception:
-            custom_data = None
-    else:
+            samples = ()
+    elif 0 <= profile_idx < len(SOUND_FILES):
         samples = _load_profile_samples(profile_idx, sr)
-
-    # Если встроенный файл не скачался, используем первый доступный реальный набор.
-    if custom_data is None and not samples:
-        for idx in range(len(SOUND_FILES)):
-            samples = _load_profile_samples(idx, sr)
-            if samples:
-                break
 
     rng = random.Random(77)
     for t_sec, ch in events:
@@ -187,11 +179,8 @@ def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000
         if pos >= n_samples:
             continue
 
-        if custom_data is not None and len(custom_data):
-            # Для собственного звука — тот же самый фрагмент на каждую клавишу.
-            smp = custom_data
-        elif samples:
-            # Встроенные профили берут случайное реальное нажатие из записи.
+        if samples:
+            # Каждый профиль использует только фрагменты своей собственной записи.
             smp = samples[rng.randrange(len(samples))]
             if ch == " ":
                 smp = smp[:min(len(smp), int(sr * 0.11))]
