@@ -3,6 +3,7 @@ import random
 import threading
 import tkinter as tk
 from tkinter import filedialog, colorchooser
+from tkinterdnd2 import TkinterDnD
 from PIL import Image, ImageTk
 import sounddevice as sd
 from kbd_sound import SOUND_PROFILES, build_synced_audio
@@ -26,6 +27,7 @@ class TypewriterProApp:
         self.ransom_seed = random.randint(1, 9999999)
         self.text_col, self.badge_col = (255, 255, 255), (220, 38, 38)
         self.custom_wav, self.playing = None, False
+        self.custom_sound_active = False
         self._build_ui()
         self._update_preview()
 
@@ -66,9 +68,31 @@ class TypewriterProApp:
         if c: self.badge_col = tuple(map(int, c)); self._update_preview()
 
     def _on_snd_change(self, e=None):
-        if "Свой звук" in self.rp.snd_var.get():
-            p = filedialog.askopenfilename(filetypes=[("Любой аудиофайл (поддержка FFmpeg)", "*.*")])
-            if p: self.custom_wav = p; self.status.configure(text=f"Свой звук: {p.split('/')[-1].split(chr(92))[-1]}")
+        self.custom_sound_active = False
+        self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
+        self.status.configure(text="Выбран встроенный звук клавиатуры")
+
+    def _set_custom_sound(self, path):
+        if not path or not os.path.isfile(path):
+            return
+        self.custom_wav = path
+        self.custom_sound_active = True
+        name = os.path.basename(path)
+        self.rp.custom_sound_label.configure(text=f"Загружен: {name}")
+        self.status.configure(text=f"Активен твой звук: {name}")
+
+    def _choose_custom_sound(self):
+        path = filedialog.askopenfilename(filetypes=[("Любой аудиофайл", "*.*")])
+        if path:
+            self._set_custom_sound(path)
+
+    def _on_custom_sound_drop(self, event):
+        try:
+            paths = self.root.tk.splitlist(event.data)
+            if paths:
+                self._set_custom_sound(paths[0])
+        except Exception as exc:
+            self.status.configure(text=f"Не удалось принять файл: {exc}")
 
     def _move_vert(self, delta):
         lines, acc, r, c = self.text_str.split("\n"), 0, 0, 0
@@ -102,6 +126,8 @@ class TypewriterProApp:
 
     def randomize_all(self):
         self.ransom_seed = random.randint(1, 9999999)
+        self.custom_sound_active = False
+        self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
         if self.rp.badge_var.get() != "Вырезки из газет (Ransom Note)":
             self.cur_font = random.choice(self.fonts); self.rp.badge_var.set(random.choice(BADGE_STYLES)); self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
         self.rp.speed_sl.set(random.randint(35, 85))
@@ -112,7 +138,7 @@ class TypewriterProApp:
 
     def _get_cfg(self):
         w, h = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
-        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": self.rp.f_size.get(), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": self.rp.stroke_w.get(), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
+        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": self.rp.f_size.get(), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": self.rp.stroke_w.get(), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": len(SOUND_PROFILES) if self.custom_sound_active and self.custom_wav else SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
 
     def _update_preview(self, vis_txt=None, c_pos=None, cursor=True):
         cfg = self._get_cfg()
@@ -143,4 +169,4 @@ class TypewriterProApp:
         threading.Thread(target=lambda: (export_transparent_video(p, cfg["w"], cfg["h"], txt, cfg), self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))), daemon=True).start()
 
 if __name__ == "__main__":
-    root = tk.Tk(); TypewriterProApp(root); root.mainloop()
+    root = TkinterDnD.Tk(); TypewriterProApp(root); root.mainloop()
