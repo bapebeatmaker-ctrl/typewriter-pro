@@ -81,8 +81,15 @@ def _extract_real_keypresses(data, sr):
 
     # Огибающая энергии с окном 6 мс.
     win = max(32, int(sr * 0.006))
-    power = np.convolve(data * data, np.ones(win, dtype=np.float32) / win, mode="same")
-    env = np.sqrt(np.maximum(power, 0.0))
+    # Cumulative-sum moving average: linear-time even for long recordings.
+    squared = data.astype(np.float64) ** 2
+    cumulative = np.concatenate(([0.0], np.cumsum(squared)))
+    moving = (cumulative[win:] - cumulative[:-win]) / win
+    env = np.empty(len(data), dtype=np.float32)
+    center = win // 2
+    env[center:center + len(moving)] = np.sqrt(np.maximum(moving, 0.0)).astype(np.float32)
+    env[:center] = env[center]
+    env[center + len(moving):] = env[center + len(moving) - 1]
     threshold = max(float(env.max()) * 0.13, 0.002)
     min_gap = int(sr * 0.055)
     radius = int(sr * 0.045)
