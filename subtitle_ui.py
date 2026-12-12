@@ -9,6 +9,7 @@ from subtitles_engine import LANGUAGES, WHISPER_LANGUAGES, transcribe_media, mak
 
 SOURCE_LANGUAGES = dict(WHISPER_LANGUAGES)
 TARGET_LANGUAGES = dict(LANGUAGES)
+TARGET_LANGUAGES.pop("Автоопределение", None)
 try:
     from faster_whisper.tokenizer import LANGUAGES as FASTER_LANGUAGES
     for code, name in FASTER_LANGUAGES.items():
@@ -67,7 +68,7 @@ class AutoSubtitleWindow(tk.Toplevel):
         ttk.Combobox(left, textvariable=self.source_var, values=list(SOURCE_LANGUAGES),
                      state="readonly").pack(fill="x", padx=10)
         self._label(left, "ПЕРЕВЕСТИ СУБТИТРЫ НА")
-        self.translate_var = tk.BooleanVar(value=False)
+        self.translate_var = tk.BooleanVar(value=True)
         tk.Checkbutton(left, text="Включить перевод", variable=self.translate_var,
                        bg="#1c1f26", fg="white", selectcolor="#0d0f12",
                        activebackground="#1c1f26").pack(anchor="w", padx=10)
@@ -79,7 +80,7 @@ class AutoSubtitleWindow(tk.Toplevel):
         ttk.Combobox(left, textvariable=self.model_var,
                      values=["tiny", "base", "small", "medium", "large-v3"],
                      state="readonly").pack(fill="x", padx=10)
-        tk.Label(left, text="Модель скачивается при первом запуске.\nЧем больше модель, тем точнее распознавание,\nно тем больше размер и время обработки.",
+        tk.Label(left, text="Модель скачивается при первом запуске.\nРаспознавание работает локально; перевод\nтребует интернет-соединения.",
                  bg="#1c1f26", fg="#64748b", justify="left", font=("Arial", 8)).pack(anchor="w", padx=10, pady=5)
 
         self._label(left, "КАК ПОКАЗЫВАТЬ СУБТИТРЫ")
@@ -105,8 +106,10 @@ class AutoSubtitleWindow(tk.Toplevel):
         self._label(left, "ОФОРМЛЕНИЕ")
         self.font_var = tk.StringVar(value=self.app.cur_font.get("name", "Arial"))
         font_names = [f["name"] for f in self.app.fonts]
-        ttk.Combobox(left, textvariable=self.font_var, values=font_names,
-                     state="readonly").pack(fill="x", padx=10)
+        font_box = ttk.Combobox(left, textvariable=self.font_var, values=font_names,
+                     state="readonly")
+        font_box.pack(fill="x", padx=10)
+        font_box.bind("<<ComboboxSelected>>", lambda e: self._draw_items())
         self.font_size = tk.IntVar(value=48)
         tk.Label(left, text="Размер шрифта", bg="#1c1f26", fg="#cbd5e1").pack(anchor="w", padx=10, pady=(7, 0))
         tk.Scale(left, from_=18, to=110, variable=self.font_size, orient="horizontal",
