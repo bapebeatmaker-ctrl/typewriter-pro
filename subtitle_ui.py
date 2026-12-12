@@ -1,6 +1,7 @@
 import os
 import threading
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk, filedialog, colorchooser, messagebox
 from tkinterdnd2 import DND_FILES
 from PIL import Image, ImageTk
@@ -214,13 +215,19 @@ class AutoSubtitleWindow(tk.Toplevel):
         self.canvas.create_rectangle(0, int(h * .66), w, h, fill="#111827", outline="")
         self.canvas.create_text(14, 14, text="ЗОНА СУБТИТРОВ — перетаскивай слова в любое место",
                                fill="#64748b", anchor="nw", font=("Arial", 9))
+        font_family = self.font_var.get().split(" (")[0] if self.font_var.get() else "Arial"
+        preview_font = tkfont.Font(family=font_family, size=11, weight="bold")
         for index, item in enumerate(self.items):
             x, y = item.get("x", .5) * w, item.get("y", .8) * h
             tag = f"subtitle_{index}"
+            text_id = self.canvas.create_text(x, y, text=item["text"],
+                    fill="#f8fafc", font=preview_font, tags=(tag, "subtitle"), anchor="center")
+            bounds = self.canvas.bbox(text_id) or (x-20, y-12, x+20, y+12)
+            pad = 7
             fill = "#2563eb" if index == self.selected else "#334155"
-            self.canvas.create_rectangle(x-4, y-18, x+4, y+18, fill=fill, outline="", tags=(tag, "subtitle"))
-            self.canvas.create_text(x, y, text=item["text"], fill="#f8fafc",
-                                    font=("Arial", 11, "bold"), tags=(tag, "subtitle"), anchor="center")
+            rect_id = self.canvas.create_rectangle(bounds[0]-pad, bounds[1]-5,
+                    bounds[2]+pad, bounds[3]+5, fill=fill, outline="", tags=(tag, "subtitle"))
+            self.canvas.tag_lower(rect_id, text_id)
         if not self.items:
             self.canvas.create_text(w/2, h/2, text="Здесь появятся распознанные слова",
                                     fill="#64748b", font=("Arial", 14))
