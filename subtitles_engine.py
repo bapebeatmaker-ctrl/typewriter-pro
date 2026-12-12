@@ -123,12 +123,21 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
                     if not tokens:
                         tokens = seg["text"].split()
                     source_words = seg["words"]
+                    def source_time(position):
+                        if position <= 0:
+                            return source_words[0]["start"]
+                        if position >= len(source_words):
+                            return source_words[-1]["end"]
+                        word_index = min(len(source_words) - 1, int(position))
+                        fraction = position - word_index
+                        word = source_words[word_index]
+                        return word["start"] + (word["end"] - word["start"]) * fraction
                     aligned = []
                     for i, token in enumerate(tokens):
-                        first = min(len(source_words) - 1, int(i * len(source_words) / len(tokens)))
-                        last = min(len(source_words) - 1, max(first, int((i + 1) * len(source_words) / len(tokens)) - 1))
-                        aligned.append({"text": token, "start": source_words[first]["start"],
-                                        "end": source_words[last]["end"]})
+                        p0 = i * len(source_words) / len(tokens)
+                        p1 = (i + 1) * len(source_words) / len(tokens)
+                        aligned.append({"text": token, "start": source_time(p0),
+                                        "end": max(source_time(p0) + 0.02, source_time(p1))})
                     seg["words"] = aligned
                     seg["text"] = translated_text or seg["text"]
             except Exception as exc:
