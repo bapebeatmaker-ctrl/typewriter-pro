@@ -67,7 +67,7 @@ class TypewriterProApp:
 
     def _on_snd_change(self, e=None):
         if "Свой звук" in self.rp.snd_var.get():
-            p = filedialog.askopenfilename(filetypes=[("Любое аудио", "*.mp3 *.wav *.ogg *.flac *.m4a *.aac"), ("Все файлы", "*.*")])
+            p = filedialog.askopenfilename(filetypes=[("Любой аудиофайл (поддержка FFmpeg)", "*.*")])
             if p: self.custom_wav = p; self.status.configure(text=f"Свой звук: {p.split('/')[-1].split(chr(92))[-1]}")
 
     def _move_vert(self, delta):
