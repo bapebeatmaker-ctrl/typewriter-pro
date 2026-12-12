@@ -33,71 +33,55 @@ jobs:
             $fn = Split-Path $u -Leaf
             try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts/$fn" } catch { Write-Warning "Font download skipped: $u" }
           }
-      - name: Download keyboard recordings with offline fallbacks
+      - name: Download ten unique keyboard recordings
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
           $files = @(
-            @("03_ibm_m2.ogg", "IBM_M2_sound.ogg"),
-            @("01_cherry_mx_blue.wav", "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"),
-            @("02_cherry_mx_red.wav", "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
-            @("04_ibm_model_m.ogg", "Modelm.ogg"),
-            @("05_desktop_keyboard.ogg", "Keyboard_noise.ogg"),
-            @("07_typing_fast.ogg", "Typing_fast.ogg"),
-            @("08_typing_medium.ogg", "Typing_medium_speed.ogg"),
-            @("09_typing_hunt_peck.ogg", "Typing_hunt_and_peck.ogg"),
-            @("10_smith_corona.ogg", "Smith-Corona_Prestige_Auto_12_typing.ogg")
+            @("01_cherry_mx_blue.wav", "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"),
+            @("02_cherry_mx_red.wav", "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
+            @("03_ibm_m2.ogg", "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"),
+            @("04_ibm_model_m.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"),
+            @("05_desktop_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/9/9a/Keyboard_noise.ogg"),
+            @("06_ibm_model_f.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_-_Model_F_122_1984.ogg"),
+            @("07_typing_fast.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"),
+            @("08_typing_medium.ogg", "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"),
+            @("09_typing_hunt_peck.ogg", "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"),
+            @("10_smith_corona.ogg", "https://upload.wikimedia.org/wikipedia/commons/d/d7/Smith-Corona_Prestige_Auto_12_typing.ogg")
           )
-          $direct = @{
-            "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav" = "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"
-            "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav" = "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"
-            "IBM_M2_sound.ogg" = "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"
-            "Modelm.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"
-            "Keyboard_noise.ogg" = "https://upload.wikimedia.org/wikipedia/commons/9/9a/Keyboard_noise.ogg"
-            "Typing_fast.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"
-            "Typing_medium_speed.ogg" = "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"
-            "Typing_hunt_and_peck.ogg" = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"
-            "Smith-Corona_Prestige_Auto_12_typing.ogg" = "https://upload.wikimedia.org/wikipedia/commons/d/d7/Smith-Corona_Prestige_Auto_12_typing.ogg"
-          }
           foreach ($item in $files) {
             $dest = "bundled_sounds/$($item[0])"
-            $url = $direct[$item[1]]
             $downloaded = $false
-            for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
+            for ($attempt = 1; $attempt -le 5 -and -not $downloaded; $attempt++) {
               try {
-                Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0" }
+                Invoke-WebRequest -Uri $item[1] -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (keyboard sound assets)" }
                 if ((Get-Item $dest).Length -lt 1000) { throw "Downloaded file is too small" }
                 $downloaded = $true
               } catch {
                 if (Test-Path $dest) { Remove-Item $dest -Force }
-                if ($attempt -lt 3) { Start-Sleep -Seconds (2 * $attempt) }
-                else { Write-Warning "Download unavailable: $($item[0]); will use a real recording already downloaded." }
+                if ($attempt -lt 5) { Start-Sleep -Seconds (5 * $attempt) }
+                else { throw "Required unique recording $($item[0]) could not be downloaded: $($_.Exception.Message)" }
               }
             }
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Seconds 2
           }
-          # Profile 06 intentionally uses IBM M2: a retro-computer keyboard
-          # with a classic Macintosh-era character. No original Macintosh file is needed.
-          if (-not (Test-Path "bundled_sounds/03_ibm_m2.ogg")) {
-            $available = Get-ChildItem bundled_sounds -File | Where-Object { $_.Length -ge 1000 } | Select-Object -First 1
-            if ($null -eq $available) { throw "No keyboard recording could be downloaded; cannot build a sound-enabled EXE." }
-            Copy-Item $available.FullName "bundled_sounds/03_ibm_m2.ogg" -Force
-            Write-Warning "IBM M2 download unavailable; using $($available.Name) as the base recording."
-          }
-          Copy-Item "bundled_sounds/03_ibm_m2.ogg" "bundled_sounds/06_keyboard_extra.ogg" -Force
+          $hashes = @{}
           foreach ($item in $files) {
             $dest = "bundled_sounds/$($item[0])"
-            if (-not (Test-Path $dest)) {
-              Copy-Item "bundled_sounds/03_ibm_m2.ogg" $dest -Force
-              Write-Warning "Using IBM M2 fallback for $($item[0])."
+            if (-not (Test-Path $dest)) { throw "Missing required recording: $dest" }
+            $hash = (Get-FileHash $dest -Algorithm SHA256).Hash
+            if ($hashes.ContainsKey($hash)) {
+              throw "Duplicate keyboard recordings detected: $($hashes[$hash]) and $($item[0])"
             }
+            $hashes[$hash] = $item[0]
           }
+          if ($hashes.Count -ne 10) { throw "Expected 10 different keyboard recordings, got $($hashes.Count)." }
       - name: Install dependencies
-        run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
+        run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg tkinterdnd2 pyinstaller
       - name: Check Python syntax
         run: python -m py_compile typewriter_app.py type_render.py kbd_sound.py ui_panels.py
       - name: Build EXE
-        run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --add-data "bundled_sounds;bundled_sounds" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --name "TYPEWRITER_PRO" typewriter_app.py
+        run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --add-data "bundled_sounds;bundled_sounds" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --collect-all tkinterdnd2 --name "TYPEWRITER_PRO" typewriter_app.py
       - uses: actions/upload-artifact@v4
         with:
           name: TYPEWRITER_PRO_Windows
