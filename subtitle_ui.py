@@ -7,6 +7,21 @@ from tkinterdnd2 import DND_FILES
 from PIL import Image, ImageTk
 from subtitles_engine import LANGUAGES, WHISPER_LANGUAGES, transcribe_media, make_items, export_subtitles
 
+SOURCE_LANGUAGES = dict(WHISPER_LANGUAGES)
+TARGET_LANGUAGES = dict(LANGUAGES)
+try:
+    from faster_whisper.tokenizer import LANGUAGES as FASTER_LANGUAGES
+    for code, name in FASTER_LANGUAGES.items():
+        SOURCE_LANGUAGES.setdefault(name.title(), code)
+except Exception:
+    pass
+try:
+    from deep_translator.constants import LANGUAGES as GOOGLE_LANGUAGES
+    for name, code in GOOGLE_LANGUAGES.items():
+        TARGET_LANGUAGES.setdefault(name.title(), code)
+except Exception:
+    pass
+
 class AutoSubtitleWindow(tk.Toplevel):
     def __init__(self, parent, app):
         super().__init__(parent)
@@ -49,7 +64,7 @@ class AutoSubtitleWindow(tk.Toplevel):
 
         self._label(left, "ЯЗЫК РЕЧИ")
         self.source_var = tk.StringVar(value="Автоопределение")
-        ttk.Combobox(left, textvariable=self.source_var, values=list(WHISPER_LANGUAGES),
+        ttk.Combobox(left, textvariable=self.source_var, values=list(SOURCE_LANGUAGES),
                      state="readonly").pack(fill="x", padx=10)
         self._label(left, "ПЕРЕВЕСТИ СУБТИТРЫ НА")
         self.translate_var = tk.BooleanVar(value=False)
@@ -57,7 +72,7 @@ class AutoSubtitleWindow(tk.Toplevel):
                        bg="#1c1f26", fg="white", selectcolor="#0d0f12",
                        activebackground="#1c1f26").pack(anchor="w", padx=10)
         self.target_var = tk.StringVar(value="Русский")
-        ttk.Combobox(left, textvariable=self.target_var, values=list(LANGUAGES),
+        ttk.Combobox(left, textvariable=self.target_var, values=list(TARGET_LANGUAGES),
                      state="readonly").pack(fill="x", padx=10)
         self._label(left, "КАЧЕСТВО РАСПОЗНАВАНИЯ")
         self.model_var = tk.StringVar(value="small")
@@ -117,6 +132,10 @@ class AutoSubtitleWindow(tk.Toplevel):
                  bg="#181b22", fg="#cbd5e1", font=("Arial", 10, "bold")).pack(anchor="w", padx=12, pady=10)
         self.canvas = tk.Canvas(right, bg="#090b0f", highlightthickness=0, height=490)
         self.canvas.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+        self.canvas.drop_target_register(DND_FILES)
+        self.canvas.dnd_bind("<<Drop>>", self._drop_file)
+        self.file_label.drop_target_register(DND_FILES)
+        self.file_label.dnd_bind("<<Drop>>", self._drop_file)
         self.canvas.bind("<Configure>", lambda e: self._draw_items())
         self.canvas.bind("<Button-1>", self._drag_start)
         self.canvas.bind("<B1-Motion>", self._drag_move)
@@ -169,11 +188,13 @@ class AutoSubtitleWindow(tk.Toplevel):
         c = colorchooser.askcolor(parent=self)[0]
         if c:
             self.text_color = tuple(map(int, c))
+            self._draw_items()
 
     def _pick_badge(self):
         c = colorchooser.askcolor(parent=self)[0]
         if c:
             self.badge_color = tuple(map(int, c))
+            self._draw_items()
 
     def _font_path(self):
         name = self.font_var.get()
@@ -187,8 +208,8 @@ class AutoSubtitleWindow(tk.Toplevel):
             messagebox.showwarning("Нет файла", "Сначала перетащи аудио или видеофайл.", parent=self)
             return
         self.process_btn.configure(state="disabled")
-        source = WHISPER_LANGUAGES.get(self.source_var.get(), "auto")
-        target = LANGUAGES.get(self.target_var.get(), "ru")
+        source = SOURCE_LANGUAGES.get(self.source_var.get(), "auto")
+        target = TARGET_LANGUAGES.get(self.target_var.get(), "ru")
         def work():
             try:
                 data = transcribe_media(self.path, self.model_var.get(), source, target,
