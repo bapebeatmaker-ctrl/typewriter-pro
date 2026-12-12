@@ -250,6 +250,19 @@ class TypewriterProApp:
             cy = y0 + int(float(item.get("y", 0.83)) * ph)
             bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
             tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            safe_width = max(20, pw - 2 * max(8, int(pw * 0.035)))
+            if tw > safe_width:
+                fitted_size = max(10, int(font_size * safe_width / max(1, tw)))
+                try:
+                    font = ImageFont.truetype(self.cur_font["path"], fitted_size)
+                    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+                    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+                except Exception:
+                    pass
+            safe_x = max(5, tw // 2 + stroke + 4)
+            safe_y = max(5, th // 2 + stroke + 4)
+            cx = max(x0 + safe_x, min(x0 + pw - safe_x, cx))
+            cy = max(y0 + safe_y, min(y0 + ph - safe_y, cy))
             tx, ty = cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1]
             bounds = (cx - tw // 2, cy - th // 2, cx + tw // 2, cy + th // 2)
             if badge_enabled and badge_alpha:
