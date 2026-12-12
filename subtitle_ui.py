@@ -79,6 +79,14 @@ class AutoSubtitleWindow(tk.Toplevel):
                            activebackground="#1c1f26", wraplength=260, justify="left"
                            ).pack(anchor="w", padx=10, pady=2)
 
+        self._label(left, "РАСКЛАДКА СЛОВ")
+        self.layout_var = tk.StringVar(value="Сетка")
+        layout_box = ttk.Combobox(left, textvariable=self.layout_var,
+                    values=["Сетка", "Каждое слово на отдельной полке", "В одну строку"],
+                    state="readonly")
+        layout_box.pack(fill="x", padx=10)
+        layout_box.bind("<<ComboboxSelected>>", lambda e: self._apply_layout())
+
         self._label(left, "ОФОРМЛЕНИЕ")
         self.font_var = tk.StringVar(value=self.app.cur_font.get("name", "Arial"))
         font_names = [f["name"] for f in self.app.fonts]
@@ -199,13 +207,33 @@ class AutoSubtitleWindow(tk.Toplevel):
     def _process_done(self, data, items):
         self.data, self.items = data, items
         self.process_btn.configure(state="normal")
+        self._apply_layout()
         self.status.configure(text=f"Готово: {len(items)} объектов · язык речи: {data['detected_language']}")
-        self._draw_items()
 
     def _process_error(self, message):
         self.process_btn.configure(state="normal")
         self.status.configure(text="Ошибка обработки")
         messagebox.showerror("Автосубтитры", message, parent=self)
+
+    def _apply_layout(self):
+        if not self.items:
+            self._draw_items()
+            return
+        layout = self.layout_var.get()
+        for index, item in enumerate(self.items):
+            if layout == "Каждое слово на отдельной полке":
+                item["x"] = 0.5
+                item["y"] = max(0.06, 0.84 - index * 0.065)
+            elif layout == "В одну строку":
+                item["x"] = 0.08 + (index % 7) * 0.14
+                item["y"] = max(0.06, 0.84 - (index // 7) * 0.065)
+            else:
+                item["x"] = 0.10 + (index % 7) * 0.13
+                item["y"] = max(0.06, 0.83 - (index // 7) * 0.065)
+        self._draw_items()
+
+    def _hex(self, rgb):
+        return "#%02x%02x%02x" % tuple(rgb)
 
     def _draw_items(self):
         if not hasattr(self, "canvas"):
@@ -217,14 +245,16 @@ class AutoSubtitleWindow(tk.Toplevel):
                                fill="#64748b", anchor="nw", font=("Arial", 9))
         font_family = self.font_var.get().split(" (")[0] if self.font_var.get() else "Arial"
         preview_font = tkfont.Font(family=font_family, size=11, weight="bold")
+        preview_text_color = self._hex(self.text_color)
+        preview_badge_color = self._hex(self.badge_color)
         for index, item in enumerate(self.items):
             x, y = item.get("x", .5) * w, item.get("y", .8) * h
             tag = f"subtitle_{index}"
             text_id = self.canvas.create_text(x, y, text=item["text"],
-                    fill="#f8fafc", font=preview_font, tags=(tag, "subtitle"), anchor="center")
+                    fill=preview_text_color, font=preview_font, tags=(tag, "subtitle"), anchor="center")
             bounds = self.canvas.bbox(text_id) or (x-20, y-12, x+20, y+12)
             pad = 7
-            fill = "#2563eb" if index == self.selected else "#334155"
+            fill = "#2563eb" if index == self.selected else preview_badge_color
             rect_id = self.canvas.create_rectangle(bounds[0]-pad, bounds[1]-5,
                     bounds[2]+pad, bounds[3]+5, fill=fill, outline="", tags=(tag, "subtitle"))
             self.canvas.tag_lower(rect_id, text_id)
@@ -233,11 +263,13 @@ class AutoSubtitleWindow(tk.Toplevel):
                                     fill="#64748b", font=("Arial", 14))
 
     def _find_item(self, x, y):
-        for index in range(len(self.items)-1, -1, -1):
-            item = self.items[index]
-            cx, cy = item.get("x", .5) * self.canvas.winfo_width(), item.get("y", .8) * self.canvas.winfo_height()
-            if abs(x-cx) < 100 and abs(y-cy) < 30:
-                return index
+        for canvas_id in reversed(self.canvas.find_overlapping(x, y, x, y)):
+            for tag in self.canvas.gettags(canvas_id):
+                if tag.startswith("subtitle_"):
+                    try:
+                        return int(tag.split("_", 1)[1])
+                    except ValueError:
+                        pass
         return None
 
     def _drag_start(self, event):
