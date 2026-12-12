@@ -84,7 +84,7 @@ class TypewriterProApp:
         tk.Button(bot, text="⚡ RANDOM", bg="#dc2626", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.randomize_all).place(x=207, y=12, width=115, height=38)
         self.save_btn = tk.Button(bot, text="СОХРАНИТЬ MOV (АЛЬФА)", bg="#10b981", fg="white", font=("Arial", 9, "bold"), relief="flat", cursor="hand2", command=self.save_video)
         self.save_btn.place(x=332, y=12, width=166, height=38)
-        self.status = tk.Label(bot, text="Перетащи видео / аудио в правую панель для автосубтитров", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
+        self.status = tk.Label(bot, text="Наведи курсор на экран и печатай · Ctrl+V — вставить", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
         self.rp = RightControlPanel(self.root, self)
         self.rp.place(x=838, y=14, width=286, height=712)
