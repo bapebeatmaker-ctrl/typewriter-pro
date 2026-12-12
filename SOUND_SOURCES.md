@@ -1,6 +1,6 @@
 # Sound assets and licenses
 
-The built-in sound selector uses real recordings, not synthesized tones. Recordings are downloaded from Wikimedia Commons during the Windows build and packed into the EXE. Profile 06 intentionally uses the IBM M2 recording as a retro-computer keyboard sound with a classic Macintosh-era character; the original Macintosh recording is not required. If Wikimedia rate-limits any download, the build reuses an available real keyboard recording for missing slots.
+The built-in sound selector uses real recordings, not synthesized tones. Recordings are downloaded during the Windows build and packed into the EXE. Profile 05 uses a real Pop It fidget-toy recording from Pixabay. Profile 06 uses a separate laptop keyboard recording. The build stops if any required sound is unavailable; it never silently duplicates another profile.
 
 1. Cherry MX Blue recording — Xaqaii — CC BY-SA 4.0
    https://commons.wikimedia.org/wiki/File:Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav
