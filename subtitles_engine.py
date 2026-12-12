@@ -250,27 +250,56 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     draw.text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
               fill=(*text_rgb, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
 
-def export_subtitles(input_path, output_path, items, duration, style, progress=None):
-    """Render subtitle frames directly into FFmpeg; avoids storing thousands of PNG files."""
+def export_subtitles(input_path, output_path, items, duration, style,
+                     progress=None, output_size=None, keyboard_audio=None):
+    """Render subtitles at the chosen canvas size and preserve/mix the source audio."""
     progress = progress or (lambda value, message: None)
-    (width, height), has_video = probe_media(input_path)
+    (source_width, source_height), has_video = probe_media(input_path)
+    width, height = output_size or (source_width, source_height)
     fps = 30
     ffmpeg = _ffmpeg()
     raw_input = ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height}",
                  "-r", str(fps), "-i", "pipe:0"]
+    keyboard_path = None
+    if keyboard_audio is not None:
+        fd, keyboard_path = tempfile.mkstemp(prefix="typewriter_keyboard_", suffix=".wav")
+        os.close(fd)
+        sf.write(keyboard_path, keyboard_audio, 48000, subtype="PCM_16")
+
     if output_path.lower().endswith(".mp4"):
         if not has_video:
-            raise RuntimeError("MP4 с вшитыми субтитрами требует видеофайл. Для аудио выбери MOV с альфа-каналом.")
+            raise RuntimeError("MP4 с вшитыми субтитрами требует видеофайл.")
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", input_path,
-               *raw_input, "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1[v]",
-               "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-               "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-               "-shortest", output_path]
+               *raw_input]
+        if keyboard_path:
+            cmd += ["-i", keyboard_path]
+            video_filter = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[base];"
+                            "[base][1:v]overlay=0:0:shortest=1[v];"
+                            "[0:a][2:a]amix=inputs=2:duration=first:dropout_transition=0[a]")
+            maps = ["-map", "[v]", "-map", "[a]"]
+        else:
+            video_filter = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2[base];"
+                            "[base][1:v]overlay=0:0:shortest=1[v]")
+            maps = ["-map", "[v]", "-map", "0:a?"]
+        cmd += ["-filter_complex", video_filter, *maps, "-c:v", "libx264",
+                "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-shortest", output_path]
     else:
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *raw_input,
-               "-i", input_path, "-map", "0:v", "-map", "1:a?", "-c:v", "prores_ks",
-               "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le",
-               "-shortest", output_path]
+               "-i", input_path]
+        if keyboard_path:
+            cmd += ["-i", keyboard_path,
+                    "-filter_complex",
+                    "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0[a]",
+                    "-map", "0:v", "-map", "[a]"]
+        else:
+            cmd += ["-map", "0:v", "-map", "1:a?"]
+        cmd += ["-c:v", "prores_ks", "-profile:v", "4444",
+                "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le",
+                "-shortest", output_path]
+
     process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                stderr=subprocess.PIPE)
     try:
@@ -298,3 +327,9 @@ def export_subtitles(input_path, output_path, items, duration, style, progress=N
         except Exception:
             pass
         raise
+    finally:
+        if keyboard_path:
+            try:
+                os.remove(keyboard_path)
+            except OSError:
+                pass
