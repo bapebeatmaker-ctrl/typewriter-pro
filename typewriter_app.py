@@ -609,7 +609,10 @@ class TypewriterProApp:
         im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, self.cursor_idx if c_pos is None else c_pos, cursor, cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
         self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(Image.new("RGBA", im.size, (26, 30, 38, 255)), im))
-        self.canvas.delete("all"); self.canvas.create_image(247, 231, image=self.tk_img, anchor="center")
+        cw = max(1, self.canvas.winfo_width())
+        ch = max(1, self.canvas.winfo_height())
+        self.canvas.delete("all")
+        self.canvas.create_image(cw // 2, ch // 2, image=self.tk_img, anchor="center")
 
     def toggle_play(self):
         if self.subtitle_mode:
