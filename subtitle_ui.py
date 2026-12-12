@@ -5,7 +5,7 @@ import tkinter.font as tkfont
 from tkinter import ttk, filedialog, colorchooser, messagebox
 from tkinterdnd2 import DND_FILES
 from PIL import Image, ImageTk
-from subtitles_engine import LANGUAGES, WHISPER_LANGUAGES, transcribe_media, make_items, export_subtitles
+from subtitles_engine import LANGUAGES, WHISPER_LANGUAGES, transcribe_media, make_items, export_subtitles, probe_media, load_video_preview
 
 SOURCE_LANGUAGES = dict(WHISPER_LANGUAGES)
 TARGET_LANGUAGES = dict(LANGUAGES)
@@ -38,6 +38,8 @@ class AutoSubtitleWindow(tk.Toplevel):
         self.drag_data = None
         self.text_color = (255, 255, 255)
         self.badge_color = (15, 23, 42)
+        self.preview_dimensions = (16, 9)
+        self.preview_source = None
         self._build()
         self.drop_target_register(DND_FILES)
         self.dnd_bind("<<Drop>>", self._drop_file)
@@ -195,6 +197,13 @@ class AutoSubtitleWindow(tk.Toplevel):
         if not os.path.isfile(path):
             return
         self.path, self.data, self.items = path, None, []
+        self.preview_source = None
+        try:
+            self.preview_dimensions, has_video = probe_media(path)
+            if has_video:
+                self.preview_source = load_video_preview(path)
+        except Exception:
+            self.preview_dimensions = (16, 9)
         self.file_label.configure(text=os.path.basename(path), fg="#e2e8f0")
         self.status.configure(text="Файл загружен — нажми «Распознать»")
         self._draw_items()
@@ -295,7 +304,7 @@ class AutoSubtitleWindow(tk.Toplevel):
 
     def _preview_geometry(self):
         cw, ch = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
-        vw, vh = self.data["dimensions"] if self.data else (16, 9)
+        vw, vh = self.data["dimensions"] if self.data else self.preview_dimensions
         scale = min(cw / max(1, vw), ch / max(1, vh))
         pw, ph = vw * scale, vh * scale
         return (cw - pw) / 2, (ch - ph) / 2, pw, ph
@@ -307,8 +316,13 @@ class AutoSubtitleWindow(tk.Toplevel):
         x0, y0, pw, ph = self._preview_geometry()
         self.canvas.create_rectangle(x0, y0, x0 + pw, y0 + ph,
                                      fill="#090b0f", outline="#334155", width=1)
-        self.canvas.create_rectangle(x0, y0 + ph * .66, x0 + pw, y0 + ph,
-                                     fill="#111827", outline="")
+        if self.preview_source is not None:
+            frame = self.preview_source.resize((max(1, int(pw)), max(1, int(ph))),
+                                                Image.Resampling.LANCZOS)
+            self.preview_tk = ImageTk.PhotoImage(frame)
+            self.canvas.create_image(x0, y0, image=self.preview_tk, anchor="nw")
+        self.canvas.create_line(x0, y0 + ph * .66, x0 + pw, y0 + ph * .66,
+                                fill="#64748b", dash=(4, 4))
         self.canvas.create_text(14, 14, text="ПЕРЕТАСКИВАЙ КАЖДОЕ СЛОВО ОТДЕЛЬНО",
                                fill="#64748b", anchor="nw", font=("Arial", 9))
         font_family = self.font_var.get().split(" (")[0] if self.font_var.get() else "Arial"
