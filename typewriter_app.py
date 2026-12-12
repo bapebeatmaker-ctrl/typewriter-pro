@@ -52,6 +52,7 @@ class TypewriterProApp:
         self.media_current_frame = None
         self.media_proc = None
         self.media_token = 0
+        self.media_load_token = 0
         self.media_item_boxes = []
         self.media_canvas_rect = (0, 0, 1, 1)
         self.media_drag_index = None
@@ -112,6 +113,8 @@ class TypewriterProApp:
         if not os.path.isfile(path):
             return
         self._stop_media()
+        self.media_load_token += 1
+        load_token = self.media_load_token
         self.subtitle_mode = True
         self.subtitle_path = path
         self.subtitle_items = []
@@ -123,7 +126,7 @@ class TypewriterProApp:
         self.text_editor.place_forget()
         self.canvas.place(x=6, y=6, width=494, height=594)
         self.rp.subtitle_file_label.configure(text=os.path.basename(path), fg="#e2e8f0")
-        self.play_btn.configure(text="▶ PLAY ВИДЕО / СУБТИТРЫ")
+        self.play_btn.configure(text="▶ PLAY")
         self.status.configure(text="Файл загружен. Автоматически распознаю речь…")
         self._render_subtitle_frame(None, 0.0)
 
@@ -157,10 +160,10 @@ class TypewriterProApp:
                     WHISPER_LANGUAGES.get(source, "auto"),
                     LANGUAGES.get(target, "ru"), translate, progress)
                 items = make_items(data, mode)
-                self.root.after(0, self._subtitle_media_ready, path, dimensions,
+                self.root.after(0, self._subtitle_media_ready, load_token, path, dimensions,
                                 has_video, preview, audio, sr, duration, data, items)
             except Exception as exc:
-                self.root.after(0, self._subtitle_media_error, str(exc))
+                self.root.after(0, self._subtitle_media_error, load_token, str(exc))
             finally:
                 if wav_path:
                     try:
@@ -170,8 +173,10 @@ class TypewriterProApp:
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _subtitle_media_ready(self, path, dimensions, has_video, preview,
+    def _subtitle_media_ready(self, load_token, path, dimensions, has_video, preview,
                               audio, sr, duration, data, items):
+        if load_token != self.media_load_token:
+            return
         self.media_has_video = has_video
         self.media_preview_source = preview
         self.media_current_frame = preview
@@ -181,10 +186,13 @@ class TypewriterProApp:
         self.media_position = 0.0
         self.subtitle_data = data
         self.subtitle_items = items
+        self.save_btn.configure(text="СОХРАНИТЬ MP4" if has_video else "СОХРАНИТЬ MOV (АЛЬФА)")
         self.status.configure(text=f"Готово: {len(items)} объектов · {self.media_duration:.1f} сек. Нажми PLAY")
         self._update_preview()
 
-    def _subtitle_media_error(self, message):
+    def _subtitle_media_error(self, load_token, message):
+        if load_token != self.media_load_token:
+            return
         self.status.configure(text="Ошибка обработки аудио / видео")
         messagebox.showerror("Автосубтитры", message, parent=self.root)
 
@@ -289,7 +297,7 @@ class TypewriterProApp:
                     pass
                 self.media_proc = None
             sd.stop()
-            self.play_btn.configure(text="▶ PLAY ВИДЕО / СУБТИТРЫ")
+            self.play_btn.configure(text="▶ PLAY")
             self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
                                         self.media_position)
             return
@@ -339,6 +347,7 @@ class TypewriterProApp:
             self._media_playback_finished(token)
             return
         self.media_position = current
+        self.status.configure(text=f"Воспроизведение: {current:.1f} / {self.media_duration:.1f} сек.")
         self._render_subtitle_frame(None, current)
         self.root.after(30, lambda: self._media_audio_tick(token))
 
@@ -388,6 +397,7 @@ class TypewriterProApp:
             return
         self.media_position = min(current, self.media_duration)
         self.media_current_frame = frame
+        self.status.configure(text=f"Воспроизведение: {self.media_position:.1f} / {self.media_duration:.1f} сек.")
         self._render_subtitle_frame(frame, self.media_position)
 
     def _media_playback_finished(self, token):
@@ -397,13 +407,14 @@ class TypewriterProApp:
         self.media_position = self.media_duration
         sd.stop()
         self.media_proc = None
-        self.play_btn.configure(text="▶ PLAY ВИДЕО / СУБТИТРЫ")
+        self.play_btn.configure(text="▶ PLAY")
         self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
                                     self.media_position)
 
     def _stop_media(self):
         self.media_playing = False
         self.media_token += 1
+        self.media_load_token += 1
         if self.media_proc is not None:
             try:
                 self.media_proc.terminate()
@@ -444,7 +455,7 @@ class TypewriterProApp:
                 export_subtitles(self.subtitle_path, path, items, self.media_duration, style,
                                  lambda p, m: self.root.after(0, lambda: self.status.configure(text=m)),
                                  output_size=output_size, keyboard_audio=keyboard_audio)
-                self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
+                self.root.after(0, lambda: self.save_btn.configure(state="normal", text=("СОХРАНИТЬ MP4" if self.media_has_video else "СОХРАНИТЬ MOV (АЛЬФА)")))
                 self.root.after(0, lambda: self.status.configure(text="Сохранено: " + os.path.basename(path)))
             except Exception as exc:
                 self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
