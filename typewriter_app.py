@@ -218,14 +218,15 @@ class TypewriterProApp:
                                                            y0 + (ph - fh) // 2))
         self.media_canvas_rect = (x0, y0, pw, ph)
         draw = ImageDraw.Draw(image, "RGBA")
+        preview_scale = pw / max(1, selected_size[0])
         try:
-            font_size = max(12, int(self.rp.f_size.get() * 0.58))
+            font_size = max(10, int(self.rp.f_size.get() * preview_scale))
             font = ImageFont.truetype(self.cur_font["path"], font_size)
         except Exception:
             font = ImageFont.load_default()
         text_color = (*self.text_col, 255)
         badge_alpha = int(255 * self.rp.b_alpha.get() / 100)
-        stroke = max(0, int(self.rp.stroke_w.get() / 2))
+        stroke = max(0, int(self.rp.stroke_w.get() * pw / max(1, selected_size[0])))
         badge_enabled = self.rp.badge_var.get() != "Без плашки (Прозрачный фон)"
         self.media_item_boxes = []
         for index, item in enumerate(self.subtitle_items):
@@ -248,10 +249,12 @@ class TypewriterProApp:
             tx, ty = cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1]
             bounds = (cx - tw // 2, cy - th // 2, cx + tw // 2, cy + th // 2)
             if badge_enabled and badge_alpha:
-                pad_x, pad_y = 8, 5
+                pad_x = max(3, int(pw / 100))
+                pad_y = max(2, int(ph / 180))
                 draw.rounded_rectangle((bounds[0] - pad_x, bounds[1] - pad_y,
                                         bounds[2] + pad_x, bounds[3] + pad_y),
-                                       radius=7, fill=(*self.badge_col, badge_alpha))
+                                       radius=max(2, int(ph / 100)),
+                                       fill=(*self.badge_col, badge_alpha))
             draw.text((tx, ty), text, font=font, fill=text_color,
                       stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
             self.media_item_boxes.append((index, (bounds[0] - 10, bounds[1] - 8,
