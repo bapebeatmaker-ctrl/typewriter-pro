@@ -16,7 +16,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path bundled_fonts | Out-Null
-          $base = "https://githubusercontent.com${EMPTY}/google/fonts/main/ofl"
+          $base = "https://raw.githubusercontent.com/google/fonts/main/ofl"
           $urls = @(
             "$base/lobster/Lobster-Regular.ttf",
             "$base/caveat/Caveat%5Bwght%5D.ttf",
@@ -37,17 +37,16 @@ jobs:
             $fn = Split-Path $u -Leaf
             try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts/$fn" } catch { Write-Warning "Font download skipped: $u" }
           }
-      - name: Download soft keyboard ASMR recording from Pixabay
+      - name: Download soft laptop keyboard typing recording (CC0)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
-          $page = Invoke-WebRequest -Uri "https://pixabay.com/sound-effects/film-special-effects-typing-keyboard-asmr-356116/" -Headers @{ "User-Agent" = "Mozilla/5.0" }
-          $html = [System.Net.WebUtility]::HtmlDecode($page.Content)
-          $pattern = 'https://cdn\.pixabay\.com/audio/[^" ]+?\.mp3'
-          $match = [regex]::Match($html, $pattern)
-          if (-not $match.Success) { throw "Could not locate the Pixabay soft keyboard ASMR MP3." }
-          Invoke-WebRequest -Uri $match.Value -OutFile "bundled_sounds/05_soft_keyboard_asmr.mp3" -Headers @{ "User-Agent" = "Mozilla/5.0" }
-          if ((Get-Item "bundled_sounds/05_soft_keyboard_asmr.mp3").Length -lt 10000) { throw "Soft keyboard ASMR download is incomplete." }
+          $url = "https://sfxmint.com/dl/office-keyboard-71.mp3"
+          Invoke-WebRequest -Uri $url -OutFile "bundled_sounds/05_soft_keyboard_asmr.mp3" -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0" }
+          $file = Get-Item "bundled_sounds/05_soft_keyboard_asmr.mp3"
+          if ($file.Length -lt 10000) { throw "Soft keyboard recording download is incomplete or invalid." }
+          $signature = [System.IO.File]::ReadAllBytes($file.FullName)[0..2]
+          if ([System.Text.Encoding]::ASCII.GetString($signature) -ne "ID3" -and $signature[0] -ne 255) { throw "Downloaded file is not a valid MP3 stream." }
       - name: Download ten unique keyboard recordings
         shell: pwsh
         run: |
