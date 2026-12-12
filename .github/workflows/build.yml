@@ -9,8 +9,9 @@ jobs:
         with:
           python-version: '3.11'
       - name: Download Cyrillic Fonts Pack
+        shell: pwsh
         run: |
-          mkdir bundled_fonts
+          New-Item -ItemType Directory -Force -Path bundled_fonts | Out-Null
           $base = "https://githubusercontent.com${EMPTY}/google/fonts/main/ofl"
           $urls = @(
             "$base/lobster/Lobster-Regular.ttf",
@@ -30,10 +31,36 @@ jobs:
           )
           foreach ($u in $urls) {
             $fn = Split-Path $u -Leaf
-            try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts\$fn" } catch {}
+            try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts/$fn" } catch { Write-Warning "Font download skipped: $u" }
           }
-      - run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
-      - run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --name "TYPEWRITER_PRO" typewriter_app.py
+      - name: Download ten real keyboard recordings
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
+          $files = @(
+            @("01_cherry_mx_blue.wav", "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"),
+            @("02_cherry_mx_red.wav", "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
+            @("03_ibm_m2.ogg", "IBM_M2_sound.ogg"),
+            @("04_ibm_model_m.ogg", "Modelm.ogg"),
+            @("05_desktop_keyboard.ogg", "Keyboard_noise.ogg"),
+            @("06_macintosh_se30.ogg", "WWS_MacintoshSE30typing.ogg"),
+            @("07_typing_fast.ogg", "Typing_fast.ogg"),
+            @("08_typing_medium.ogg", "Typing_medium_speed.ogg"),
+            @("09_typing_hunt_peck.ogg", "Typing_hunt_and_peck.ogg"),
+            @("10_smith_corona.ogg", "Smith-Corona_Prestige_Auto_12_typing.ogg")
+          )
+          foreach ($item in $files) {
+            $dest = "bundled_sounds/$($item[0])"
+            $url = "https://commons.wikimedia.org/wiki/Special:Redirect/file/$($item[1])"
+            Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (sound asset download)" }
+            if ((Get-Item $dest).Length -lt 1000) { throw "Sound file download looks incomplete: $($item[0])" }
+          }
+      - name: Install dependencies
+        run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
+      - name: Check Python syntax
+        run: python -m py_compile typewriter_app.py type_render.py kbd_sound.py ui_panels.py
+      - name: Build EXE
+        run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --add-data "bundled_sounds;bundled_sounds" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --name "TYPEWRITER_PRO" typewriter_app.py
       - uses: actions/upload-artifact@v4
         with:
           name: TYPEWRITER_PRO_Windows
