@@ -146,7 +146,19 @@ class AutoSubtitleWindow(tk.Toplevel):
         self.canvas.bind("<Double-Button-1>", self._edit_item)
         self.hint = tk.Label(right, text="После распознавания каждое слово станет отдельным объектом. Двойной щелчок — изменить текст.",
                              bg="#181b22", fg="#64748b", font=("Arial", 8))
-        self.hint.pack(anchor="w", padx=12, pady=(0, 8))
+        self.hint.pack(anchor="w", padx=12, pady=(0, 5))
+        list_frame = tk.Frame(right, bg="#181b22")
+        list_frame.pack(fill="x", padx=12, pady=(0, 8))
+        self.word_list = ttk.Treeview(list_frame, columns=("time", "text"), show="headings", height=5)
+        self.word_list.heading("time", text="ВРЕМЯ")
+        self.word_list.heading("text", text="СЛОВО / ФРАЗА")
+        self.word_list.column("time", width=75, minwidth=65, stretch=False)
+        self.word_list.column("text", width=600, minwidth=180)
+        word_scroll = ttk.Scrollbar(list_frame, orient="vertical", command=self.word_list.yview)
+        self.word_list.configure(yscrollcommand=word_scroll.set)
+        self.word_list.pack(side="left", fill="x", expand=True)
+        word_scroll.pack(side="right", fill="y")
+        self.word_list.bind("<<TreeviewSelect>>", self._select_word)
 
         bottom = tk.Frame(self, bg="#1c1f26")
         bottom.pack(fill="x", padx=12, pady=(0, 10))
@@ -230,6 +242,8 @@ class AutoSubtitleWindow(tk.Toplevel):
 
     def _process_done(self, data, items):
         self.data, self.items = data, items
+        self.selected = 0 if items else None
+        self._populate_word_list()
         self.process_btn.configure(state="normal")
         self._apply_layout()
         self.status.configure(text=f"Готово: {len(items)} объектов · язык речи: {data['detected_language']}")
@@ -238,6 +252,22 @@ class AutoSubtitleWindow(tk.Toplevel):
         self.process_btn.configure(state="normal")
         self.status.configure(text="Ошибка обработки")
         messagebox.showerror("Автосубтитры", message, parent=self)
+
+    def _populate_word_list(self):
+        for row in self.word_list.get_children():
+            self.word_list.delete(row)
+        for index, item in enumerate(self.items):
+            self.word_list.insert("", "end", iid=str(index),
+                                  values=(f"{float(item['start']):.2f}", item["text"]))
+        if self.items:
+            self.word_list.selection_set("0")
+            self.word_list.see("0")
+
+    def _select_word(self, event=None):
+        selection = self.word_list.selection()
+        if selection:
+            self.selected = int(selection[0])
+            self._draw_items()
 
     def _apply_layout(self):
         if not self.items:
@@ -271,7 +301,11 @@ class AutoSubtitleWindow(tk.Toplevel):
         preview_font = tkfont.Font(family=font_family, size=11, weight="bold")
         preview_text_color = self._hex(self.text_color)
         preview_badge_color = self._hex(self.badge_color)
-        for index, item in enumerate(self.items):
+        visible_indices = range(len(self.items))
+        if len(self.items) > 25:
+            visible_indices = [self.selected if self.selected is not None else 0]
+        for index in visible_indices:
+            item = self.items[index]
             x, y = item.get("x", .5) * w, item.get("y", .8) * h
             tag = f"subtitle_{index}"
             text_id = self.canvas.create_text(x, y, text=item["text"],
@@ -300,6 +334,8 @@ class AutoSubtitleWindow(tk.Toplevel):
         self.selected = self._find_item(event.x, event.y)
         if self.selected is not None:
             self.drag_data = (event.x, event.y)
+            self.word_list.selection_set(str(self.selected))
+            self.word_list.see(str(self.selected))
             self._draw_items()
 
     def _drag_move(self, event):
