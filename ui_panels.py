@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk
+from tkinterdnd2 import DND_FILES
 from kbd_sound import SOUND_PROFILES
 from type_render import BADGE_STYLES
 
@@ -53,6 +54,23 @@ class RightControlPanel(tk.Frame):
         cb_s = ttk.Combobox(self, textvariable=self.snd_var, values=SOUND_PROFILES, state="readonly")
         cb_s.pack(fill="x", padx=12)
         cb_s.bind("<<ComboboxSelected>>", app._on_snd_change)
+
+        lbl("МОЙ ЗВУК")
+        self.custom_sound_drop = tk.Frame(self, bg="#252a33", highlightbackground="#475569", highlightthickness=1, height=76)
+        self.custom_sound_drop.pack(fill="x", padx=12, pady=(2, 0))
+        self.custom_sound_drop.pack_propagate(False)
+        tk.Button(
+            self.custom_sound_drop, text="ВЫБРАТЬ АУДИОФАЙЛ",
+            bg="#334155", fg="white", activebackground="#475569",
+            relief="flat", cursor="hand2", command=app._choose_custom_sound
+        ).pack(fill="x", padx=7, pady=(7, 3), ipady=3)
+        self.custom_sound_label = tk.Label(
+            self.custom_sound_drop, text="или перетащи файл сюда",
+            bg="#252a33", fg="#94a3b8", font=("Arial", 8), wraplength=245
+        )
+        self.custom_sound_label.pack(fill="x", padx=5, pady=(0, 5))
+        self.custom_sound_drop.drop_target_register(DND_FILES)
+        self.custom_sound_drop.dnd_bind("<<Drop>>", app._on_custom_sound_drop)
 
         self.hum_var = tk.BooleanVar(value=True)
         tk.Checkbutton(self, text="Живой ритм человека (Humanize)", variable=self.hum_var, bg="#1c1f26", fg="white", selectcolor="#0d0f12", activebackground="#1c1f26").pack(anchor="w", padx=12, pady=(8, 0))
