@@ -47,7 +47,7 @@ jobs:
             @("03_ibm_m2.ogg", "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"),
             @("04_ibm_model_m.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"),
             @("05_desktop_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/9/9a/Keyboard_noise.ogg"),
-            @("06_ibm_model_f.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_-_Model_F_122_1984.ogg"),
+            @("06_laptop_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/6/67/Laptop_keyboard.ogg"),
             @("07_typing_fast.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"),
             @("08_typing_medium.ogg", "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"),
             @("09_typing_hunt_peck.ogg", "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"),
