@@ -12,7 +12,7 @@ The built-in sound selector uses real recordings, not synthesized tones. The rec
    https://commons.wikimedia.org/wiki/File:Modelm.ogg
 5. Desktop keyboard recording — Yuyudevil — public domain dedication
    https://commons.wikimedia.org/wiki/File:Keyboard_noise.ogg
-6. Macintosh SE/30 typing — WWS — permission confirmed by Wikimedia VRT
+6. Macintosh SE/30 typing — Work With Sounds / Torsten Nilsson — CC BY 4.0; Wikimedia VRT permission record
    https://commons.wikimedia.org/wiki/File:WWS_MacintoshSE30typing.ogg
 7. Typing fast — stephan — public domain dedication
    https://commons.wikimedia.org/wiki/File:Typing_fast.ogg
@@ -23,6 +23,6 @@ The built-in sound selector uses real recordings, not synthesized tones. The rec
 10. Smith-Corona Prestige Auto 12 electric typewriter — lonemonk — CC BY 3.0
     https://commons.wikimedia.org/wiki/File:Smith-Corona_Prestige_Auto_12_typing.ogg
 
-The Cherry MX recordings are redistributed under CC BY-SA 4.0. Their source pages and license terms are retained above. The Smith-Corona recording is redistributed under CC BY 3.0 with attribution. The remaining files are public domain, CC0, or have a Wikimedia permission confirmation as described on their source pages.
+The Cherry MX recordings are redistributed under CC BY-SA 4.0. Their source pages and license terms are retained above. The Macintosh recording is redistributed under CC BY 4.0 with attribution. The Smith-Corona recording is redistributed under CC BY 3.0 with attribution. The remaining files are public domain or CC0 as described on their source pages.
 
 Note: the ten currently bundled recordings are real physical-keyboard/typewriter recordings. They are not represented as official Apple iOS or Google Gboard system sound files.
