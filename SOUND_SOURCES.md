@@ -1,6 +1,6 @@
 # Sound assets and licenses
 
-The built-in sound selector uses real recordings, not synthesized tones. Recordings are downloaded during the Windows build and packed into the EXE. Profile 05 uses a soft keyboard ASMR typing recording from Pixabay. Profile 06 uses a separate laptop keyboard recording. The build stops if any required sound is unavailable; it never silently duplicates another profile.
+The built-in sound selector uses real keyboard recordings. Recordings are downloaded during the Windows build and packed into the EXE. Profile 05 uses a soft laptop-keyboard typing sound from SFXMint (CC0 1.0; direct MP3 download, no page scraping). Profile 06 remains a separate laptop keyboard recording. The build stops if any required sound is unavailable; it never silently duplicates another profile.
 
 1. Cherry MX Blue recording — Xaqaii — CC BY-SA 4.0
    https://commons.wikimedia.org/wiki/File:Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav
@@ -10,8 +10,9 @@ The built-in sound selector uses real recordings, not synthesized tones. Recordi
    https://commons.wikimedia.org/wiki/File:IBM_M2_sound.ogg
 4. IBM Model M keyboard — Cpuwhiz13 — public domain dedication
    https://commons.wikimedia.org/wiki/File:Modelm.ogg
-5. Typing Keyboard ASMR — DRAGON-STUDIO — Pixabay Content License.
-   https://pixabay.com/sound-effects/film-special-effects-typing-keyboard-asmr-356116/
+5. Soft laptop keyboard typing — SFXMint — CC0 1.0 (AI-generated sound effect; commercial use permitted under the stated CC0 license).
+   https://sfxmint.com/sounds/office-keyboard-71
+   Direct MP3: https://sfxmint.com/dl/office-keyboard-71.mp3
 7. Typing fast — stephan — public domain dedication
    https://commons.wikimedia.org/wiki/File:Typing_fast.ogg
 8. Typing medium speed — teto_yasha — public domain dedication
