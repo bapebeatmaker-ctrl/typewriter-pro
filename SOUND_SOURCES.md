@@ -1,6 +1,6 @@
 # Sound assets and licenses
 
-The built-in sound selector uses real recordings, not synthesized tones. Recordings are downloaded from Wikimedia Commons during the Windows build and packed into the EXE. If Wikimedia temporarily blocks the Macintosh SE/30 download, profile 06 uses a second copy of the real fast-typing recording instead, so the build can still complete.
+The built-in sound selector uses real recordings, not synthesized tones. Recordings are downloaded from Wikimedia Commons during the Windows build and packed into the EXE. Profile 06 intentionally uses the IBM M2 recording as a retro-computer keyboard sound with a classic Macintosh-era character; the original Macintosh recording is not required. If Wikimedia rate-limits any download, the build reuses an available real keyboard recording for missing slots.
 
 1. Cherry MX Blue recording — Xaqaii — CC BY-SA 4.0
    https://commons.wikimedia.org/wiki/File:Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav
@@ -23,6 +23,6 @@ The built-in sound selector uses real recordings, not synthesized tones. Recordi
 10. Smith-Corona Prestige Auto 12 electric typewriter — lonemonk — CC BY 3.0
     https://commons.wikimedia.org/wiki/File:Smith-Corona_Prestige_Auto_12_typing.ogg
 
-The Cherry MX recordings are redistributed under CC BY-SA 4.0. Their source pages and license terms are retained above. When available, the Macintosh recording is redistributed under CC BY 4.0 with attribution; if Wikimedia rate-limits that download, profile 06 falls back to the public-domain fast-typing recording. The Smith-Corona recording is redistributed under CC BY 3.0 with attribution. The remaining files are public domain or CC0 as described on their source pages.
+The Cherry MX recordings are redistributed under CC BY-SA 4.0. Their source pages and license terms are retained above. Profile 06 reuses the IBM M2 recording under CC0 1.0. If Wikimedia rate-limits downloads, missing slots are filled from a successfully downloaded real recording so that a temporary rate limit does not stop the build. The Smith-Corona recording is redistributed under CC BY 3.0 with attribution. The remaining files are public domain or CC0 as described on their source pages.
 
 Note: the ten currently bundled recordings are real physical-keyboard/typewriter recordings. They are not represented as official Apple iOS or Google Gboard system sound files.
