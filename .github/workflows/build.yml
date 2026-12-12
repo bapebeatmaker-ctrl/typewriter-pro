@@ -51,9 +51,31 @@ jobs:
           )
           foreach ($item in $files) {
             $dest = "bundled_sounds/$($item[0])"
-            $url = "https://commons.wikimedia.org/wiki/Special:Redirect/file/$($item[1])"
-            Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (sound asset download)" }
-            if ((Get-Item $dest).Length -lt 1000) { throw "Sound file download looks incomplete: $($item[0])" }
+            $direct = @{
+              "Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav" = "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"
+              "Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav" = "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"
+              "IBM_M2_sound.ogg" = "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"
+              "Modelm.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"
+              "Keyboard_noise.ogg" = "https://upload.wikimedia.org/wikipedia/commons/9/9a/Keyboard_noise.ogg"
+              "WWS_MacintoshSE30typing.ogg" = "https://upload.wikimedia.org/wikipedia/commons/6/6b/WWS_MacintoshSE30typing.ogg"
+              "Typing_fast.ogg" = "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"
+              "Typing_medium_speed.ogg" = "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"
+              "Typing_hunt_and_peck.ogg" = "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"
+              "Smith-Corona_Prestige_Auto_12_typing.ogg" = "https://upload.wikimedia.org/wikipedia/commons/d/d7/Smith-Corona_Prestige_Auto_12_typing.ogg"
+            }
+            $url = $direct[$item[1]]
+            $downloaded = $false
+            for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
+              try {
+                Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (sound asset download)" }
+                if ((Get-Item $dest).Length -lt 1000) { throw "Downloaded file is too small" }
+                $downloaded = $true
+              } catch {
+                if ($attempt -eq 4) { throw "Could not download $($item[0]): $_" }
+                Start-Sleep -Seconds (3 * $attempt)
+              }
+            }
+            Start-Sleep -Milliseconds 700
           }
       - name: Install dependencies
         run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg pyinstaller
