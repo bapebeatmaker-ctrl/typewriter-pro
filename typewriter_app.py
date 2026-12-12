@@ -23,8 +23,8 @@ class TypewriterProApp:
         self.root.resizable(False, False)
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
         self.cur_font = self.fonts[0]
-        self.text_str = "ПРИВЕТ! ЭТО\nTYPEWRITER PRO"
-        self.cursor_idx = len(self.text_str)
+        self.text_str = ""
+        self.cursor_idx = 0
         self.ransom_seed = random.randint(1, 9999999)
         self.text_col, self.badge_col = (255, 255, 255), (220, 38, 38)
         self.custom_wav, self.playing = None, False
@@ -40,10 +40,13 @@ class TypewriterProApp:
         self.picker.pack(fill="both", expand=True)
         mid = tk.Frame(self.root, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
         mid.place(x=316, y=14, width=510, height=610)
-        self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0, cursor="xterm")
-        self.canvas.place(x=6, y=6, width=494, height=594)
-        self.canvas.bind("<Button-1>", lambda e: self.canvas.focus_set())
-        self.root.bind("<Key>", self._on_key_type)
+        tk.Label(mid, text="ТЕКСТ ДЛЯ ПЕЧАТИ — Ctrl+A / Ctrl+V / Delete работают обычно", bg="#181b22", fg="#94a3b8", font=("Arial", 9, "bold")).place(x=8, y=5)
+        self.text_editor = tk.Text(mid, wrap="word", undo=True, font=("Arial", 11), bg="#0d0f12", fg="#f8fafc", insertbackground="white", selectbackground="#2563eb", selectforeground="white", relief="flat", padx=8, pady=6)
+        self.text_editor.place(x=6, y=27, width=494, height=105)
+        self.text_editor.bind("<<Modified>>", self._on_editor_change)
+        self.text_editor.edit_modified(False)
+        self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0)
+        self.canvas.place(x=6, y=138, width=494, height=462)
         bot = tk.Frame(self.root, bg="#1c1f26")
         bot.place(x=316, y=634, width=510, height=92)
         self.play_btn = tk.Button(bot, text="▶ PLAY СО ЗВУКОМ", bg="#3b82f6", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.toggle_play)
@@ -55,6 +58,16 @@ class TypewriterProApp:
         self.status.place(x=12, y=60)
         self.rp = RightControlPanel(self.root, self)
         self.rp.place(x=838, y=14, width=286, height=712)
+
+    def _on_editor_change(self, event=None):
+        if not self.text_editor.edit_modified():
+            return
+        self.text_editor.edit_modified(False)
+        self.text_str = self.text_editor.get("1.0", "end-1c")
+        self.cursor_idx = len(self.text_str)
+        if not self.text_str:
+            self.ransom_seed = random.randint(1, 9999999)
+        self._update_preview()
 
     def _set_font(self, f_info):
         self.cur_font, self.ransom_seed = f_info, random.randint(1, 9999999)
@@ -146,11 +159,14 @@ class TypewriterProApp:
         im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, self.cursor_idx if c_pos is None else c_pos, cursor, cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
         self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(Image.new("RGBA", im.size, (26, 30, 38, 255)), im))
-        self.canvas.delete("all"); self.canvas.create_image(247, 297, image=self.tk_img, anchor="center")
+        self.canvas.delete("all"); self.canvas.create_image(247, 231, image=self.tk_img, anchor="center")
 
     def toggle_play(self):
         if self.playing: self.playing = False; sd.stop(); self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
-        cfg, txt = self._get_cfg(), self.text_str or "TYPEWRITER PRO"
+        if not self.text_str.strip():
+            self.status.configure(text="Сначала введи или вставь текст для печати")
+            return
+        cfg, txt = self._get_cfg(), self.text_str
         events, total_dur = build_typing_timeline(txt, cfg["speed"], cfg["humanize"])
         audio = build_synced_audio(events, total_dur, cfg["sound_idx"], cfg["custom_wav"], sr=48000)
         self.playing = True; self.play_btn.configure(text="■ СТОП"); sd.play(audio, 48000); t0 = time.perf_counter()
@@ -165,7 +181,10 @@ class TypewriterProApp:
     def save_video(self):
         p = filedialog.asksaveasfilename(defaultextension=".mov", filetypes=[("MOV ProRes 4444 (Прозрачный + Звук)", "*.mov"), ("WebM (Прозрачный + Звук)", "*.webm")])
         if not p: return
-        cfg, txt = self._get_cfg(), self.text_str or "TYPEWRITER PRO"
+        if not self.text_str.strip():
+            self.status.configure(text="Сначала введи или вставь текст для сохранения")
+            return
+        cfg, txt = self._get_cfg(), self.text_str
         self.save_btn.configure(state="disabled", text="РЕНДЕР...")
         threading.Thread(target=lambda: (export_transparent_video(p, cfg["w"], cfg["h"], txt, cfg), self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))), daemon=True).start()
 
