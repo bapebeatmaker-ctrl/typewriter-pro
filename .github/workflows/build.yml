@@ -37,16 +37,7 @@ jobs:
             $fn = Split-Path $u -Leaf
             try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts/$fn" } catch { Write-Warning "Font download skipped: $u" }
           }
-      - name: Download soft laptop keyboard typing recording (CC0)
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
-          $url = "https://sfxmint.com/dl/office-keyboard-71.mp3"
-          Invoke-WebRequest -Uri $url -OutFile "bundled_sounds/05_soft_keyboard_asmr.mp3" -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0" }
-          $file = Get-Item "bundled_sounds/05_soft_keyboard_asmr.mp3"
-          if ($file.Length -lt 10000) { throw "Soft keyboard recording download is incomplete or invalid." }
-          $signature = [System.IO.File]::ReadAllBytes($file.FullName)[0..2]
-          if ([System.Text.Encoding]::ASCII.GetString($signature) -ne "ID3" -and $signature[0] -ne 255) { throw "Downloaded file is not a valid MP3 stream." }
+
       - name: Download ten unique keyboard recordings
         shell: pwsh
         run: |
@@ -56,7 +47,7 @@ jobs:
             @("02_cherry_mx_red.wav", "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
             @("03_ibm_m2.ogg", "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"),
             @("04_ibm_model_m.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"),
-            @("05_soft_keyboard_asmr.mp3", "https://sfxmint.com/dl/office-keyboard-71.mp3"),
+            @("05_macintosh_se30.ogg", "https://commons.wikimedia.org/wiki/Special:Redirect/file/WWS_MacintoshSE30typing.ogg"),
             @("06_laptop_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/6/67/Laptop_keyboard.ogg"),
             @("07_typing_fast.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"),
             @("08_typing_medium.ogg", "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"),
@@ -65,7 +56,7 @@ jobs:
           )
           foreach ($item in $files) {
             $dest = "bundled_sounds/$($item[0])"
-            if ($item[0] -eq "05_soft_keyboard_asmr.mp3") { continue }
+            
             $downloaded = $false
             for ($attempt = 1; $attempt -le 5 -and -not $downloaded; $attempt++) {
               try {
