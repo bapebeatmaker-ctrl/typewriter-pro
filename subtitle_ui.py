@@ -225,10 +225,13 @@ class AutoSubtitleWindow(tk.Toplevel):
         self.process_btn.configure(state="disabled")
         source = SOURCE_LANGUAGES.get(self.source_var.get(), "auto")
         target = TARGET_LANGUAGES.get(self.target_var.get(), "ru")
+        input_path = self.path
+        model_size = self.model_var.get()
+        translate = self.translate_var.get()
         def work():
             try:
-                data = transcribe_media(self.path, self.model_var.get(), source, target,
-                                        self.translate_var.get(),
+                data = transcribe_media(input_path, model_size, source, target,
+                                        translate,
                                         lambda p, m: self.after(0, self._progress, p, m))
                 items = make_items(data, self.mode_var.get())
                 self.after(0, self._process_done, data, items)
@@ -377,9 +380,13 @@ class AutoSubtitleWindow(tk.Toplevel):
         if not path:
             return
         self.process_btn.configure(state="disabled")
+        input_path = self.path
+        items_snapshot = [dict(item) for item in self.items]
+        duration = self.data["duration"]
+        style = self._style()
         def work():
             try:
-                export_subtitles(self.path, path, self.items, self.data["duration"], self._style(),
+                export_subtitles(input_path, path, items_snapshot, duration, style,
                                  lambda p, m: self.after(0, self._progress, p, m))
                 self.after(0, lambda: self._export_done(path))
             except Exception as exc:
