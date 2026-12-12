@@ -293,13 +293,23 @@ class AutoSubtitleWindow(tk.Toplevel):
     def _hex(self, rgb):
         return "#%02x%02x%02x" % tuple(rgb)
 
+    def _preview_geometry(self):
+        cw, ch = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
+        vw, vh = self.data["dimensions"] if self.data else (16, 9)
+        scale = min(cw / max(1, vw), ch / max(1, vh))
+        pw, ph = vw * scale, vh * scale
+        return (cw - pw) / 2, (ch - ph) / 2, pw, ph
+
     def _draw_items(self):
         if not hasattr(self, "canvas"):
             return
         self.canvas.delete("all")
-        w, h = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
-        self.canvas.create_rectangle(0, int(h * .66), w, h, fill="#111827", outline="")
-        self.canvas.create_text(14, 14, text="ЗОНА СУБТИТРОВ — перетаскивай слова в любое место",
+        x0, y0, pw, ph = self._preview_geometry()
+        self.canvas.create_rectangle(x0, y0, x0 + pw, y0 + ph,
+                                     fill="#090b0f", outline="#334155", width=1)
+        self.canvas.create_rectangle(x0, y0 + ph * .66, x0 + pw, y0 + ph,
+                                     fill="#111827", outline="")
+        self.canvas.create_text(14, 14, text="ПЕРЕТАСКИВАЙ КАЖДОЕ СЛОВО ОТДЕЛЬНО",
                                fill="#64748b", anchor="nw", font=("Arial", 9))
         font_family = self.font_var.get().split(" (")[0] if self.font_var.get() else "Arial"
         preview_font = tkfont.Font(family=font_family, size=11, weight="bold")
@@ -310,7 +320,7 @@ class AutoSubtitleWindow(tk.Toplevel):
             visible_indices = [self.selected if self.selected is not None else 0]
         for index in visible_indices:
             item = self.items[index]
-            x, y = item.get("x", .5) * w, item.get("y", .8) * h
+            x, y = x0 + item.get("x", .5) * pw, y0 + item.get("y", .8) * ph
             tag = f"subtitle_{index}"
             text_id = self.canvas.create_text(x, y, text=item["text"],
                     fill=preview_text_color, font=preview_font, tags=(tag, "subtitle"), anchor="center")
@@ -345,9 +355,9 @@ class AutoSubtitleWindow(tk.Toplevel):
     def _drag_move(self, event):
         if self.selected is None or self.drag_data is None:
             return
-        w, h = max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
-        self.items[self.selected]["x"] = max(.02, min(.98, event.x / w))
-        self.items[self.selected]["y"] = max(.04, min(.96, event.y / h))
+        x0, y0, pw, ph = self._preview_geometry()
+        self.items[self.selected]["x"] = max(.02, min(.98, (event.x - x0) / max(1, pw)))
+        self.items[self.selected]["y"] = max(.04, min(.96, (event.y - y0) / max(1, ph)))
         self._draw_items()
 
     def _drag_end(self, event):
