@@ -67,16 +67,13 @@ class TypewriterProApp:
         self.picker.pack(fill="both", expand=True)
         mid = tk.Frame(self.root, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
         mid.place(x=316, y=14, width=510, height=610)
-        self.text_header = tk.Label(mid, text="ТЕКСТ ДЛЯ ПЕЧАТИ — Ctrl+A / Ctrl+V / Delete работают обычно", bg="#181b22", fg="#94a3b8", font=("Arial", 9, "bold"))
-        self.text_header.place(x=8, y=5)
-        self.text_editor = tk.Text(mid, wrap="word", undo=True, font=("Arial", 11), bg="#0d0f12", fg="#f8fafc", insertbackground="white", selectbackground="#2563eb", selectforeground="white", relief="flat", padx=8, pady=6)
-        self.text_editor.place(x=6, y=27, width=494, height=105)
-        self.text_editor.bind("<<Modified>>", self._on_editor_change)
-        self.text_editor.edit_modified(False)
+        # The preview canvas is the typing surface; there is no separate text field above it.
         self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0, takefocus=True)
-        self.canvas.place(x=6, y=138, width=494, height=462)
+        self.canvas.place(x=6, y=6, width=494, height=594)
         self.canvas.bind("<Enter>", self._canvas_enter)
         self.canvas.bind("<Key>", self._on_key_type)
+        self.canvas.bind("<Control-v>", self._paste_from_clipboard)
+        self.canvas.bind("<Control-V>", self._paste_from_clipboard)
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
@@ -122,8 +119,6 @@ class TypewriterProApp:
         self.media_audio = None
         self.media_position = 0.0
         self.media_current_frame = None
-        self.text_header.place_forget()
-        self.text_editor.place_forget()
         self.canvas.place(x=6, y=6, width=494, height=594)
         self.rp.subtitle_file_label.configure(text=os.path.basename(path), fg="#e2e8f0")
         self.play_btn.configure(text="▶ PLAY")
@@ -265,6 +260,7 @@ class TypewriterProApp:
 
     def _media_drag_start(self, event):
         if not self.subtitle_mode:
+            self.canvas.focus_set()
             return
         self.media_drag_index = None
         for index, bounds in reversed(self.media_item_boxes):
@@ -481,23 +477,11 @@ class TypewriterProApp:
         self.media_preview_source = None
         self.media_current_frame = None
         self.media_position = 0.0
-        self.text_header.place(x=8, y=5)
-        self.text_editor.place(x=6, y=27, width=494, height=105)
-        self.canvas.place(x=6, y=138, width=494, height=462)
+        self.canvas.place(x=6, y=6, width=494, height=594)
         self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ")
         self.save_btn.configure(text="СОХРАНИТЬ MOV (АЛЬФА)")
         self.rp.subtitle_file_label.configure(text="или перетащи файл сюда", fg="#94a3b8")
         self.status.configure(text="Режим обычной печати")
-        self._update_preview()
-
-    def _on_editor_change(self, event=None):
-        if not self.text_editor.edit_modified():
-            return
-        self.text_editor.edit_modified(False)
-        self.text_str = self.text_editor.get("1.0", "end-1c")
-        self.cursor_idx = len(self.text_str)
-        if not self.text_str:
-            self.ransom_seed = random.randint(1, 9999999)
         self._update_preview()
 
     def _set_font(self, f_info):
@@ -578,10 +562,20 @@ class TypewriterProApp:
             if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
             self.text_str = self.text_str[:self.cursor_idx] + e.char + self.text_str[self.cursor_idx:]; self.cursor_idx += 1
         else: return
-        self.text_editor.delete("1.0", "end")
-        self.text_editor.insert("1.0", self.text_str)
-        self.text_editor.edit_modified(False)
         self._update_preview()
+
+    def _paste_from_clipboard(self, event=None):
+        if self.subtitle_mode:
+            return "break"
+        try:
+            pasted = self.root.clipboard_get()
+        except Exception:
+            return "break"
+        if pasted:
+            self.text_str = self.text_str[:self.cursor_idx] + pasted + self.text_str[self.cursor_idx:]
+            self.cursor_idx += len(pasted)
+            self._update_preview()
+        return "break"
 
     def randomize_all(self):
         self.ransom_seed = random.randint(1, 9999999)
