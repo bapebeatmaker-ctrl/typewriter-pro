@@ -309,7 +309,9 @@ class TypewriterProApp:
             cfg = self._get_cfg()
             keyboard = build_synced_audio(events, self.media_duration, cfg["sound_idx"],
                                           cfg["custom_wav"], sr=self.media_sr)
-            keyboard = keyboard[int(start_at * self.media_sr):]
+            keyboard = keyboard[int(start_at * self.media_sr):int(start_at * self.media_sr) + len(audio)]
+            if len(keyboard) < len(audio):
+                keyboard = np.pad(keyboard, ((0, len(audio) - len(keyboard)), (0, 0)))
             if len(keyboard) == len(audio):
                 audio = np.clip(audio + keyboard * 0.65, -1.0, 1.0)
         self.media_start_position = start_at
@@ -364,8 +366,15 @@ class TypewriterProApp:
                 if current >= self.media_duration:
                     break
         except Exception as exc:
-            self.root.after(0, lambda: self.status.configure(text=f"Ошибка видеоплеера: {exc}"))
+            message = str(exc)
+            self.root.after(0, lambda msg=message: self.status.configure(text=f"Ошибка видеоплеера: {msg}"))
         finally:
+            if self.media_proc is not None:
+                try:
+                    self.media_proc.terminate()
+                except Exception:
+                    pass
+                self.media_proc = None
             if token == self.media_token:
                 self.root.after(0, lambda: self._media_playback_finished(token))
 
@@ -562,6 +571,8 @@ class TypewriterProApp:
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
+        self.rp.text_color_swatch.configure(bg=self._hex_color(self.text_col))
+        self.rp.badge_color_swatch.configure(bg=self._hex_color(self.badge_col))
         self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()}"); self._update_preview()
         if self.subtitle_mode:
             return
