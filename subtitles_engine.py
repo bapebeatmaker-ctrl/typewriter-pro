@@ -1,0 +1,255 @@
+import os
+import re
+import json
+import math
+import tempfile
+import subprocess
+from pathlib import Path
+
+import soundfile as sf
+import imageio_ffmpeg
+from PIL import Image, ImageDraw, ImageFont
+
+LANGUAGES = {
+    "Автоопределение": "auto",
+    "Английский": "en", "Русский": "ru", "Немецкий": "de", "Французский": "fr",
+    "Испанский": "es", "Итальянский": "it", "Португальский": "pt", "Украинский": "uk",
+    "Белорусский": "be", "Польский": "pl", "Чешский": "cs", "Словацкий": "sk",
+    "Болгарский": "bg", "Сербский": "sr", "Хорватский": "hr", "Словенский": "sl",
+    "Румынский": "ro", "Венгерский": "hu", "Греческий": "el", "Турецкий": "tr",
+    "Арабский": "ar", "Иврит": "he", "Персидский": "fa", "Хинди": "hi",
+    "Бенгальский": "bn", "Урду": "ur", "Китайский": "zh-CN", "Японский": "ja",
+    "Корейский": "ko", "Тайский": "th", "Вьетнамский": "vi", "Индонезийский": "id",
+    "Малайский": "ms", "Тагальский": "tl", "Нидерландский": "nl", "Шведский": "sv",
+    "Норвежский": "no", "Датский": "da", "Финский": "fi", "Исландский": "is",
+    "Литовский": "lt", "Латышский": "lv", "Эстонский": "et", "Грузинский": "ka",
+    "Армянский": "hy", "Азербайджанский": "az", "Казахский": "kk", "Узбекский": "uz",
+    "Монгольский": "mn", "Непальский": "ne", "Тамильский": "ta", "Телугу": "te",
+    "Маратхи": "mr", "Панджаби": "pa", "Суахили": "sw", "Африкаанс": "af",
+    "Каталанский": "ca", "Баскский": "eu", "Галисийский": "gl", "Ирландский": "ga",
+    "Валлийский": "cy", "Албанский": "sq", "Македонский": "mk", "Боснийский": "bs",
+    "Люксембургский": "lb", "Мальтийский": "mt", "Латынь": "la", "Йоруба": "yo",
+    "Зулу": "zu", "Амхарский": "am", "Пушту": "ps", "Кхмерский": "km",
+    "Лаосский": "lo", "Бирманский": "my", "Сингальский": "si", "Гуджарати": "gu",
+    "Каннада": "kn", "Малаялам": "ml", "Одиа": "or", "Ассамский": "as",
+}
+WHISPER_LANGUAGES = {
+    "Автоопределение": "auto", "Русский": "ru", "Английский": "en",
+    "Немецкий": "de", "Французский": "fr", "Испанский": "es", "Итальянский": "it",
+    "Португальский": "pt", "Украинский": "uk", "Белорусский": "be", "Польский": "pl",
+    "Чешский": "cs", "Словацкий": "sk", "Болгарский": "bg", "Сербский": "sr",
+    "Хорватский": "hr", "Румынский": "ro", "Венгерский": "hu", "Греческий": "el",
+    "Турецкий": "tr", "Арабский": "ar", "Иврит": "he", "Персидский": "fa",
+    "Хинди": "hi", "Бенгальский": "bn", "Урду": "ur", "Китайский": "zh",
+    "Японский": "ja", "Корейский": "ko", "Тайский": "th", "Вьетнамский": "vi",
+    "Индонезийский": "id", "Нидерландский": "nl", "Шведский": "sv",
+    "Норвежский": "no", "Датский": "da", "Финский": "fi", "Исландский": "is",
+    "Литовский": "lt", "Латышский": "lv", "Эстонский": "et", "Грузинский": "ka",
+    "Армянский": "hy", "Азербайджанский": "az", "Казахский": "kk",
+    "Узбекский": "uz", "Монгольский": "mn", "Непальский": "ne",
+    "Тамильский": "ta", "Телугу": "te", "Маратхи": "mr", "Панджаби": "pa",
+    "Суахили": "sw", "Африкаанс": "af", "Каталанский": "ca",
+}
+
+def _ffmpeg():
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+def probe_media(path):
+    exe = _ffmpeg()
+    p = subprocess.run([exe, "-hide_banner", "-i", path], capture_output=True, text=True, errors="replace")
+    info = p.stderr
+    m = re.search(r"\b(\d{2,5})x(\d{2,5})\b", info)
+    dims = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
+    has_video = bool(re.search(r"Stream #\S+.*Video:", info))
+    return dims, has_video
+
+def extract_audio(path, output_wav):
+    cmd = [_ffmpeg(), "-y", "-i", path, "-vn", "-ac", "1", "-ar", "16000",
+           "-c:a", "pcm_s16le", output_wav]
+    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    if p.returncode != 0 or not os.path.exists(output_wav) or os.path.getsize(output_wav) < 1000:
+        raise RuntimeError("Не удалось извлечь аудио. Проверь, что в файле действительно есть звук.\n" + p.stderr[-1400:])
+    return float(sf.info(output_wav).duration)
+
+def transcribe_media(path, model_size="small", source_language="auto", target_language="ru",
+                     translate=False, progress=None):
+    """Returns timed subtitle items. The speech model is downloaded on first use."""
+    progress = progress or (lambda value, message: None)
+    work = tempfile.mkdtemp(prefix="typewriter_subs_")
+    wav = os.path.join(work, "source.wav")
+    try:
+        progress(5, "Извлекаю звуковую дорожку…")
+        duration = extract_audio(path, wav)
+        progress(12, "Загружаю модель распознавания…")
+        from faster_whisper import WhisperModel
+        cache = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "TYPEWRITER_PRO", "models")
+        os.makedirs(cache, exist_ok=True)
+        model = WhisperModel(model_size, device="cpu", compute_type="int8", download_root=cache)
+        lang = None if source_language == "auto" else source_language
+        segments_iter, info = model.transcribe(
+            wav, language=lang, word_timestamps=True, vad_filter=True,
+            beam_size=5, condition_on_previous_text=True
+        )
+        segments = []
+        for seg in segments_iter:
+            words = []
+            if seg.words:
+                for word in seg.words:
+                    txt = (word.word or "").strip()
+                    if txt:
+                        words.append({"text": txt, "start": max(0.0, float(word.start)),
+                                      "end": max(float(word.start) + 0.02, float(word.end))})
+            if not words and seg.text.strip():
+                raw = seg.text.strip().split()
+                span = max(0.05, float(seg.end) - float(seg.start))
+                words = [{"text": w, "start": float(seg.start) + i * span / len(raw),
+                          "end": float(seg.start) + (i + 1) * span / len(raw)} for i, w in enumerate(raw)]
+            if words:
+                segments.append({"start": float(seg.start), "end": float(seg.end),
+                                 "text": seg.text.strip(), "words": words})
+        if not segments:
+            raise RuntimeError("Речь не распознана. Попробуй модель medium или проверь качество записи.")
+        detected = getattr(info, "language", None) or source_language or "auto"
+        progress(65, f"Речь распознана ({detected}). Подготавливаю субтитры…")
+        if translate and target_language and target_language not in ("auto", detected):
+            try:
+                from deep_translator import GoogleTranslator
+                translator = GoogleTranslator(source=detected if detected != "auto" else "auto",
+                                              target=target_language)
+                texts = [s["text"] for s in segments]
+                translated = translator.translate_batch(texts)
+                for seg, translated_text in zip(segments, translated):
+                    tokens = (translated_text or "").strip().split()
+                    if not tokens:
+                        tokens = seg["text"].split()
+                    span = max(0.05, seg["end"] - seg["start"])
+                    seg["words"] = [
+                        {"text": token, "start": seg["start"] + i * span / len(tokens),
+                         "end": seg["start"] + (i + 1) * span / len(tokens)}
+                        for i, token in enumerate(tokens)
+                    ]
+                    seg["text"] = translated_text or seg["text"]
+            except Exception as exc:
+                raise RuntimeError("Не удалось перевести текст. Проверь интернет-соединение и выбранный язык.\n" + str(exc))
+        progress(85, "Собираю слова и временные метки…")
+        all_words = []
+        for seg_index, seg in enumerate(segments):
+            for word in seg["words"]:
+                all_words.append({**word, "segment": seg_index})
+        progress(100, "Готово")
+        return {"segments": segments, "words": all_words, "duration": duration,
+                "detected_language": detected, "dimensions": probe_media(path)[0],
+                "has_video": probe_media(path)[1]}
+    finally:
+        try:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)
+        except Exception:
+            pass
+
+def make_items(data, mode):
+    if mode in ("Буквы по времени", "Каждое слово сразу"):
+        items = [dict(w, x=0.5, y=0.80, mode=mode) for w in data["words"]]
+    else:
+        grouped = []
+        for seg in data["segments"]:
+            words = seg["words"]
+            grouped.append({"text": " ".join(w["text"] for w in words),
+                            "start": seg["start"], "end": seg["end"]})
+        # Merge short fragments so each phrase has at least three words where possible.
+        merged = []
+        pending = None
+        for item in grouped:
+            if pending is None:
+                pending = dict(item)
+            else:
+                pending["text"] += " " + item["text"]
+                pending["end"] = item["end"]
+            if len(pending["text"].split()) >= 3:
+                merged.append(pending)
+                pending = None
+        if pending:
+            if merged:
+                merged[-1]["text"] += " " + pending["text"]
+                merged[-1]["end"] = pending["end"]
+            else:
+                merged.append(pending)
+        items = [dict(x, x=0.5, y=0.80, mode=mode) for x in merged]
+    # Spread items across editable rows; every word/phrase gets its own canvas object.
+    rows, col, row = {}, 0, 0
+    for item in items:
+        if col >= 7:
+            row += 1
+            col = 0
+        item["x"] = 0.10 + col * 0.13
+        item["y"] = 0.72 + row * 0.075
+        col += 1
+    return items
+
+def _font(path, size):
+    try:
+        return ImageFont.truetype(path, size)
+    except Exception:
+        return ImageFont.load_default()
+
+def _draw_item(draw, item, t, size, font, text_rgb, badge_rgb, badge_alpha, stroke):
+    start, end = float(item["start"]), max(float(item["start"]) + 0.03, float(item["end"]))
+    if t < start or t > end:
+        return
+    text = item["text"]
+    if item.get("mode") == "Буквы по времени":
+        ratio = max(0.0, min(1.0, (t - start) / max(0.03, end - start)))
+        count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
+        text = text[:count]
+    f = _font(font, size)
+    box = draw.textbbox((0, 0), text, font=f, stroke_width=stroke)
+    tw, th = box[2] - box[0], box[3] - box[1]
+    cx, cy = int(item.get("x", 0.5) * size[0]), int(item.get("y", 0.8) * size[1])
+    pad_x, pad_y = max(8, size[0] // 100), max(5, size[1] // 180)
+    x0, y0, x1, y1 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y, cx + tw // 2 + pad_x, cy + th // 2 + pad_y
+    if badge_alpha > 0:
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, size[1] // 100),
+                               fill=(*badge_rgb, int(255 * badge_alpha / 100)))
+    draw.text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
+              fill=(*text_rgb, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+
+def export_subtitles(input_path, output_path, items, duration, style, progress=None):
+    progress = progress or (lambda value, message: None)
+    dims, has_video = probe_media(input_path)
+    width, height = dims
+    fps = 30
+    tmp = tempfile.mkdtemp(prefix="typewriter_sub_export_")
+    try:
+        total = max(1, int(math.ceil(duration * fps)))
+        for frame_no in range(total):
+            t = frame_no / fps
+            image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(image, "RGBA")
+            for item in items:
+                _draw_item(draw, item, t, (width, height), style["font_path"],
+                           style["text_color"], style["badge_color"],
+                           style["badge_alpha"], style["stroke"])
+            image.save(os.path.join(tmp, f"f_{frame_no:06d}.png"))
+            if frame_no % max(1, fps * 2) == 0:
+                progress(int(10 + 70 * frame_no / total), "Рендерю субтитры…")
+        ffmpeg = _ffmpeg()
+        frames = os.path.join(tmp, "f_%06d.png")
+        if output_path.lower().endswith(".mp4"):
+            if not has_video:
+                raise RuntimeError("MP4 с вшитыми субтитрами требует видеофайл. Для аудио выбери MOV с альфа-каналом.")
+            cmd = [ffmpeg, "-y", "-i", input_path, "-framerate", str(fps), "-i", frames,
+                   "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1[v]",
+                   "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
+                   "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                   "-shortest", output_path]
+        else:
+            cmd = [ffmpeg, "-y", "-framerate", str(fps), "-i", frames, "-i", input_path,
+                   "-map", "0:v", "-map", "1:a?", "-c:v", "prores_ks", "-profile:v", "4444",
+                   "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le", "-shortest", output_path]
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+        if p.returncode != 0:
+            raise RuntimeError("Не удалось сохранить файл.\n" + p.stderr[-2200:])
+        progress(100, "Экспорт завершён")
+    finally:
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
