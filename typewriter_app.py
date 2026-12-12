@@ -349,6 +349,7 @@ class TypewriterProApp:
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", str(start_at),
                "-re", "-i", self.subtitle_path, "-an", "-vf", vf,
                "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+        proc = None
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     bufsize=10**7)
@@ -373,11 +374,11 @@ class TypewriterProApp:
             self.root.after(0, lambda msg=message: self.status.configure(text=f"Ошибка видеоплеера: {msg}"))
         finally:
             try:
-                if proc.poll() is None:
+                if proc is not None and proc.poll() is None:
                     proc.terminate()
             except Exception:
                 pass
-            if self.media_proc is proc:
+            if proc is not None and self.media_proc is proc:
                 self.media_proc = None
             if token == self.media_token:
                 self.root.after(0, lambda: self._media_playback_finished(token))
