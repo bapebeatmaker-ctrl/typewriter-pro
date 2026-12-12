@@ -88,9 +88,11 @@ class RightControlPanel(tk.Frame):
         self.subtitle_drop = tk.Frame(content, bg="#252a33", highlightbackground="#475569", highlightthickness=1, height=56)
         self.subtitle_drop.pack(fill="x", padx=10, pady=(1, 2))
         self.subtitle_drop.pack_propagate(False)
-        tk.Button(self.subtitle_drop, text="ВЫБРАТЬ ВИДЕО / АУДИО",
-                  bg="#334155", fg="white", relief="flat", cursor="hand2",
-                  command=app._choose_subtitle_media).pack(fill="x", padx=7, pady=(3, 1), ipady=1)
+        self.subtitle_button = tk.Button(self.subtitle_drop, text="ВЫБРАТЬ ВИДЕО / АУДИО",
+                  bg="#3b82f6", activebackground="#2563eb", fg="white",
+                  activeforeground="white", relief="flat", cursor="hand2",
+                  command=app._choose_subtitle_media)
+        self.subtitle_button.pack(fill="x", padx=7, pady=(3, 1), ipady=1)
         self.subtitle_file_label = tk.Label(self.subtitle_drop, text="или перетащи файл сюда",
                   bg="#252a33", fg="#94a3b8", font=("Arial", 8), wraplength=245)
         self.subtitle_file_label.pack(fill="x", padx=5, pady=(0, 2))
@@ -102,10 +104,12 @@ class RightControlPanel(tk.Frame):
                 self.subtitle_drop.configure(bg="#122d46", highlightbackground="#38bdf8",
                                              highlightcolor="#38bdf8", highlightthickness=2)
                 self.subtitle_file_label.configure(bg="#122d46", fg="#bfdbfe")
+                self.subtitle_button.configure(bg="#3b82f6", activebackground="#2563eb")
             else:
                 self.subtitle_drop.configure(bg="#252a33", highlightbackground="#475569",
                                              highlightcolor="#475569", highlightthickness=1)
                 self.subtitle_file_label.configure(bg="#252a33", fg="#94a3b8")
+                self.subtitle_button.configure(bg="#3b82f6", activebackground="#2563eb")
 
         self.set_subtitle_active = set_subtitle_active
 
