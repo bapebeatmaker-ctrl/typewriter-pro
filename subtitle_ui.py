@@ -228,12 +228,13 @@ class AutoSubtitleWindow(tk.Toplevel):
         input_path = self.path
         model_size = self.model_var.get()
         translate = self.translate_var.get()
+        mode = self.mode_var.get()
         def work():
             try:
                 data = transcribe_media(input_path, model_size, source, target,
                                         translate,
                                         lambda p, m: self.after(0, self._progress, p, m))
-                items = make_items(data, self.mode_var.get())
+                items = make_items(data, mode)
                 self.after(0, self._process_done, data, items)
             except Exception as exc:
                 self.after(0, self._process_error, str(exc))
