@@ -40,6 +40,7 @@ jobs:
       - name: Download Pop It recording from Pixabay
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
           $page = Invoke-WebRequest -Uri "https://pixabay.com/sound-effects/film-special-effects-pop-it-popping-94392/" -Headers @{ "User-Agent" = "Mozilla/5.0" }
           $html = [System.Net.WebUtility]::HtmlDecode($page.Content)
           $pattern = 'https://cdn\.pixabay\.com/audio/[^" ]+?\.mp3'
