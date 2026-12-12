@@ -110,6 +110,7 @@ class TypewriterProApp:
         if not os.path.isfile(path):
             return
         self._stop_media()
+        self.playing = False
         self.media_load_token += 1
         load_token = self.media_load_token
         self.subtitle_mode = True
@@ -469,6 +470,7 @@ class TypewriterProApp:
 
     def _clear_subtitle_media(self):
         self._stop_media()
+        self.playing = False
         self.subtitle_mode = False
         self.subtitle_path = None
         self.subtitle_items = []
@@ -482,6 +484,7 @@ class TypewriterProApp:
         self.save_btn.configure(text="СОХРАНИТЬ MOV (АЛЬФА)")
         self.rp.subtitle_file_label.configure(text="или перетащи файл сюда", fg="#94a3b8")
         self.status.configure(text="Режим обычной печати")
+        self.canvas.focus_set()
         self._update_preview()
 
     def _set_font(self, f_info):
