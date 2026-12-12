@@ -122,12 +122,14 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
                     tokens = (translated_text or "").strip().split()
                     if not tokens:
                         tokens = seg["text"].split()
-                    span = max(0.05, seg["end"] - seg["start"])
-                    seg["words"] = [
-                        {"text": token, "start": seg["start"] + i * span / len(tokens),
-                         "end": seg["start"] + (i + 1) * span / len(tokens)}
-                        for i, token in enumerate(tokens)
-                    ]
+                    source_words = seg["words"]
+                    aligned = []
+                    for i, token in enumerate(tokens):
+                        first = min(len(source_words) - 1, int(i * len(source_words) / len(tokens)))
+                        last = min(len(source_words) - 1, max(first, int((i + 1) * len(source_words) / len(tokens)) - 1))
+                        aligned.append({"text": token, "start": source_words[first]["start"],
+                                        "end": source_words[last]["end"]})
+                    seg["words"] = aligned
                     seg["text"] = translated_text or seg["text"]
             except Exception as exc:
                 raise RuntimeError("Не удалось перевести текст. Проверь интернет-соединение и выбранный язык.\n" + str(exc))
