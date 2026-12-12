@@ -254,8 +254,17 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     f = _font(font, font_size)
     box = draw.textbbox((0, 0), text, font=f, stroke_width=stroke)
     tw, th = box[2] - box[0], box[3] - box[1]
+    safe_width = max(20, canvas_size[0] - 2 * max(8, canvas_size[0] // 30))
+    if tw > safe_width:
+        f = _font(font, max(10, int(font_size * safe_width / max(1, tw))))
+        box = draw.textbbox((0, 0), text, font=f, stroke_width=stroke)
+        tw, th = box[2] - box[0], box[3] - box[1]
     cx, cy = int(item.get("x", 0.5) * canvas_size[0]), int(item.get("y", 0.8) * canvas_size[1])
     pad_x, pad_y = max(8, canvas_size[0] // 100), max(5, canvas_size[1] // 180)
+    safe_x = max(pad_x + stroke, tw // 2 + pad_x)
+    safe_y = max(pad_y + stroke, th // 2 + pad_y)
+    cx = max(safe_x, min(canvas_size[0] - safe_x, cx))
+    cy = max(safe_y, min(canvas_size[1] - safe_y, cy))
     x0, y0, x1, y1 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y, cx + tw // 2 + pad_x, cy + th // 2 + pad_y
     if badge_alpha > 0:
         draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
