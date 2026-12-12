@@ -83,11 +83,11 @@ jobs:
           }
           if ($hashes.Count -ne 10) { throw "Expected 10 different keyboard recordings, got $($hashes.Count)." }
       - name: Install dependencies
-        run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg tkinterdnd2 pyinstaller
+        run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg tkinterdnd2 faster-whisper deep-translator pyinstaller
       - name: Check Python syntax
-        run: python -m py_compile typewriter_app.py type_render.py kbd_sound.py ui_panels.py
+        run: python -m py_compile typewriter_app.py type_render.py kbd_sound.py ui_panels.py subtitle_ui.py subtitles_engine.py
       - name: Build EXE
-        run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --add-data "bundled_sounds;bundled_sounds" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --collect-all tkinterdnd2 --name "TYPEWRITER_PRO" typewriter_app.py
+        run: pyinstaller --onefile --windowed --add-data "bundled_fonts;bundled_fonts" --add-data "bundled_sounds;bundled_sounds" --collect-all soundfile --collect-all sounddevice --collect-all imageio_ffmpeg --collect-all tkinterdnd2 --collect-all faster_whisper --collect-all ctranslate2 --collect-all tokenizers --collect-all huggingface_hub --collect-all av --collect-all deep_translator --name "TYPEWRITER_PRO" typewriter_app.py
       - uses: actions/upload-artifact@v4
         with:
           name: TYPEWRITER_PRO_Windows
