@@ -158,11 +158,15 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
         all_words = []
         for seg_index, seg in enumerate(segments):
             for word in seg["words"]:
-                all_words.append({**word, "segment": seg_index})
+                all_words.append({**word, "segment": seg_index,
+                                  "visible_until": float(seg["end"])})
+        # Keep the spoken/translated sequence strictly chronological.
+        all_words.sort(key=lambda word: (float(word["start"]), float(word["end"])))
+        dimensions, has_video = probe_media(path)
         progress(100, "Готово")
         return {"segments": segments, "words": all_words, "duration": duration,
-                "detected_language": detected, "dimensions": probe_media(path)[0],
-                "has_video": probe_media(path)[1]}
+                "detected_language": detected, "dimensions": dimensions,
+                "has_video": has_video}
     finally:
         try:
             import shutil
@@ -172,13 +176,28 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
 
 def make_items(data, mode):
     if mode in ("Буквы по времени", "Каждое слово сразу"):
-        items = [dict(w, x=0.5, y=0.80, mode=mode) for w in data["words"]]
+        items = [dict(w, x=0.5, y=0.83, mode=mode) for w in data["words"]]
+        # Each segment is laid out in natural reading order: left to right,
+        # with later words appearing in the next row when needed.
+        by_segment = {}
+        for item in items:
+            by_segment.setdefault(item.get("segment", 0), []).append(item)
+        for group in by_segment.values():
+            group.sort(key=lambda item: (float(item["start"]), float(item["end"])))
+            for index, item in enumerate(group):
+                col = index % 7
+                row = index // 7
+                item["x"] = 0.10 + col * 0.13
+                item["y"] = max(0.08, 0.83 - row * 0.065)
+                item["visible_until"] = max(float(item.get("visible_until", item["end"])),
+                                            float(item["end"]))
     else:
         grouped = []
         for seg in data["segments"]:
-            words = seg["words"]
+            words = sorted(seg["words"], key=lambda word: (float(word["start"]), float(word["end"])))
             grouped.append({"text": " ".join(w["text"] for w in words),
-                            "start": seg["start"], "end": seg["end"]})
+                            "start": seg["start"], "end": seg["end"],
+                            "visible_until": seg["end"]})
         # Merge short fragments so each phrase has at least three words where possible.
         merged = []
         pending = None
@@ -188,6 +207,7 @@ def make_items(data, mode):
             else:
                 pending["text"] += " " + item["text"]
                 pending["end"] = item["end"]
+                pending["visible_until"] = item["visible_until"]
             if len(pending["text"].split()) >= 3:
                 merged.append(pending)
                 pending = None
@@ -195,18 +215,11 @@ def make_items(data, mode):
             if merged:
                 merged[-1]["text"] += " " + pending["text"]
                 merged[-1]["end"] = pending["end"]
+                merged[-1]["visible_until"] = pending["visible_until"]
             else:
                 merged.append(pending)
-        items = [dict(x, x=0.5, y=0.80, mode=mode) for x in merged]
-    # Spread items across editable rows; every word/phrase gets its own canvas object.
-    rows, col, row = {}, 0, 0
-    for item in items:
-        if col >= 7:
-            row += 1
-            col = 0
-        item["x"] = 0.10 + col * 0.13
-        item["y"] = max(0.08, 0.83 - row * 0.065)
-        col += 1
+        items = [dict(item, x=0.5, y=0.83, mode=mode) for item in merged]
+        items.sort(key=lambda item: (float(item["start"]), float(item["end"])))
     return items
 
 def _font(path, size):
@@ -217,10 +230,11 @@ def _font(path, size):
 
 def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke):
     start, end = float(item["start"]), max(float(item["start"]) + 0.03, float(item["end"]))
-    if t < start or t > end:
+    visible_until = max(end, float(item.get("visible_until", end)))
+    if t < start or t > visible_until:
         return
     text = item["text"]
-    if item.get("mode") == "Буквы по времени":
+    if item.get("mode") == "Буквы по времени" and t < end:
         ratio = max(0.0, min(1.0, (t - start) / max(0.03, end - start)))
         count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
         text = text[:count]
