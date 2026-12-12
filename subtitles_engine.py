@@ -134,7 +134,7 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
                     tokens = (translated_text or "").strip().split()
                     if not tokens:
                         tokens = seg["text"].split()
-                    source_words = seg["words"]
+                    source_words = sorted(seg["words"], key=lambda word: (float(word["start"]), float(word["end"])))
                     def source_time(position):
                         if position <= 0:
                             return source_words[0]["start"]
