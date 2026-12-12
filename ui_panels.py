@@ -103,6 +103,9 @@ class RightControlPanel(tk.Frame):
         self.subtitle_file_label.pack(fill="x", padx=5, pady=(0, 4))
         self.subtitle_drop.drop_target_register(DND_FILES)
         self.subtitle_drop.dnd_bind("<<Drop>>", app._on_subtitle_media_drop)
+        tk.Button(content, text="ВЕРНУТЬСЯ К ОБЫЧНОЙ ПЕЧАТИ",
+                  bg="#475569", fg="white", relief="flat",
+                  command=app._clear_subtitle_media).pack(fill="x", padx=12, pady=(0, 5))
 
         lbl("ЯЗЫКИ СУБТИТРОВ")
         from subtitles_engine import WHISPER_LANGUAGES, LANGUAGES
