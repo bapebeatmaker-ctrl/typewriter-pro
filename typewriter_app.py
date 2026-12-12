@@ -12,6 +12,7 @@ from font_engine import scan_bilingual_fonts
 from font_picker import VisualFontPicker
 from type_render import BADGE_STYLES, build_typing_timeline, render_frame_2x, export_transparent_video
 from ui_panels import RightControlPanel
+from subtitle_ui import AutoSubtitleWindow
 
 class TypewriterProApp:
     def __init__(self, root):
@@ -29,6 +30,7 @@ class TypewriterProApp:
         self.text_col, self.badge_col = (255, 255, 255), (220, 38, 38)
         self.custom_wav, self.playing = None, False
         self.custom_sound_active = False
+        self.subtitle_window = None
         self._build_ui()
         self._update_preview()
 
@@ -54,10 +56,18 @@ class TypewriterProApp:
         tk.Button(bot, text="⚡ RANDOM", bg="#dc2626", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.randomize_all).place(x=207, y=12, width=115, height=38)
         self.save_btn = tk.Button(bot, text="СОХРАНИТЬ MOV (АЛЬФА)", bg="#10b981", fg="white", font=("Arial", 9, "bold"), relief="flat", cursor="hand2", command=self.save_video)
         self.save_btn.place(x=332, y=12, width=166, height=38)
-        self.status = tk.Label(bot, text="Стрелки ← → ↑ ↓ двигают курсор в тексте | ⚡ RANDOM меняет цвета букв", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
-        self.status.place(x=12, y=60)
+        tk.Button(bot, text="АВТОСУБТИТРЫ", bg="#7c3aed", fg="white", font=("Arial", 9, "bold"),
+                  relief="flat", cursor="hand2", command=self.open_auto_subtitles).place(x=12, y=56, width=185, height=28)
+        self.status = tk.Label(bot, text="Стрелки ← → ↑ ↓ двигают курсор | ⚡ RANDOM меняет цвета", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
+        self.status.place(x=207, y=60)
         self.rp = RightControlPanel(self.root, self)
         self.rp.place(x=838, y=14, width=286, height=712)
+
+    def open_auto_subtitles(self):
+        if self.subtitle_window is not None and self.subtitle_window.winfo_exists():
+            self.subtitle_window.lift()
+            return
+        self.subtitle_window = AutoSubtitleWindow(self.root, self)
 
     def _on_editor_change(self, event=None):
         if not self.text_editor.edit_modified():
