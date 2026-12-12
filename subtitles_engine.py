@@ -5,6 +5,7 @@ import math
 import tempfile
 import subprocess
 from pathlib import Path
+from io import BytesIO
 
 import soundfile as sf
 import imageio_ffmpeg
@@ -62,6 +63,17 @@ def probe_media(path):
     dims = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
     has_video = bool(re.search(r"Stream #\S+.*Video:", info))
     return dims, has_video
+
+def load_video_preview(path):
+    p = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", "0",
+                        "-i", path, "-frames:v", "1", "-f", "image2pipe",
+                        "-vcodec", "png", "pipe:1"], capture_output=True)
+    if p.returncode != 0 or not p.stdout:
+        return None
+    try:
+        return Image.open(BytesIO(p.stdout)).convert("RGB")
+    except Exception:
+        return None
 
 def extract_audio(path, output_wav):
     cmd = [_ffmpeg(), "-y", "-i", path, "-vn", "-ac", "1", "-ar", "16000",
