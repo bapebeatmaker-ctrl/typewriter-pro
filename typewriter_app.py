@@ -352,6 +352,9 @@ class TypewriterProApp:
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     bufsize=10**7)
+            if token != self.media_token or not self.media_playing:
+                proc.terminate()
+                return
             self.media_proc = proc
             frame_size = preview_w * preview_h * 3
             frame_index = 0
@@ -369,11 +372,12 @@ class TypewriterProApp:
             message = str(exc)
             self.root.after(0, lambda msg=message: self.status.configure(text=f"Ошибка видеоплеера: {msg}"))
         finally:
-            if self.media_proc is not None:
-                try:
-                    self.media_proc.terminate()
-                except Exception:
-                    pass
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+            except Exception:
+                pass
+            if self.media_proc is proc:
                 self.media_proc = None
             if token == self.media_token:
                 self.root.after(0, lambda: self._media_playback_finished(token))
