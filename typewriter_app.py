@@ -320,8 +320,12 @@ class TypewriterProApp:
         self.play_btn.configure(text="■ ПАУЗА")
         sd.play(audio, self.media_sr, blocking=False)
         if self.media_has_video:
+            selected_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
+            preview_scale = min(480 / selected_size[0], 580 / selected_size[1])
+            preview_w = max(1, int(selected_size[0] * preview_scale))
+            preview_h = max(1, int(selected_size[1] * preview_scale))
             threading.Thread(target=self._media_video_worker,
-                             args=(token, start_at), daemon=True).start()
+                             args=(token, start_at, preview_w, preview_h), daemon=True).start()
         else:
             self._media_audio_tick(token)
 
@@ -336,9 +340,10 @@ class TypewriterProApp:
         self._render_subtitle_frame(None, current)
         self.root.after(30, lambda: self._media_audio_tick(token))
 
-    def _media_video_worker(self, token, start_at):
+    def _media_video_worker(self, token, start_at, preview_w, preview_h):
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-        vf = "fps=30,scale=480:580:force_original_aspect_ratio=decrease,pad=480:580:(ow-iw)/2:(oh-ih)/2"
+        vf = (f"fps=30,scale={preview_w}:{preview_h}:force_original_aspect_ratio=decrease,"
+              f"pad={preview_w}:{preview_h}:(ow-iw)/2:(oh-ih)/2")
         cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", str(start_at),
                "-re", "-i", self.subtitle_path, "-an", "-vf", vf,
                "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
@@ -346,13 +351,13 @@ class TypewriterProApp:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     bufsize=10**7)
             self.media_proc = proc
-            frame_size = 480 * 580 * 3
+            frame_size = preview_w * preview_h * 3
             frame_index = 0
             while token == self.media_token and self.media_playing:
                 raw = proc.stdout.read(frame_size)
                 if len(raw) != frame_size:
                     break
-                frame = Image.frombytes("RGB", (480, 580), raw)
+                frame = Image.frombytes("RGB", (preview_w, preview_h), raw)
                 current = start_at + frame_index / 30.0
                 self.root.after(0, lambda f=frame, t=current: self._media_video_tick(token, f, t))
                 frame_index += 1
@@ -406,11 +411,25 @@ class TypewriterProApp:
                  "text_color": self.text_col, "badge_color": self.badge_col,
                  "badge_alpha": int(self.rp.b_alpha.get()), "stroke": int(self.rp.stroke_w.get())}
         items = [dict(item) for item in self.subtitle_items]
+        output_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
+        keyboard_audio = None
+        if not self.rp.subtitle_mute_var.get():
+            events = []
+            for item in items:
+                word = str(item.get("text", ""))
+                start = float(item.get("start", 0.0))
+                end = max(start + 0.04, float(item.get("end", start + 0.04)))
+                for char_index, char in enumerate(word):
+                    events.append((start + (end - start) * char_index / max(1, len(word)), char))
+            cfg = self._get_cfg()
+            keyboard_audio = build_synced_audio(events, self.media_duration, cfg["sound_idx"],
+                                                 cfg["custom_wav"], sr=48000) * 0.65
         self.save_btn.configure(state="disabled", text="РЕНДЕР СУБТИТРОВ…")
         def work():
             try:
                 export_subtitles(self.subtitle_path, path, items, self.media_duration, style,
-                                 lambda p, m: self.root.after(0, lambda: self.status.configure(text=m)))
+                                 lambda p, m: self.root.after(0, lambda: self.status.configure(text=m)),
+                                 output_size=output_size, keyboard_audio=keyboard_audio)
                 self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
                 self.root.after(0, lambda: self.status.configure(text="Сохранено: " + os.path.basename(path)))
             except Exception as exc:
