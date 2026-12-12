@@ -12,7 +12,7 @@ The built-in sound selector uses real recordings, not synthesized tones. Recordi
    https://commons.wikimedia.org/wiki/File:Modelm.ogg
 5. Desktop keyboard recording — Yuyudevil — public domain dedication
    https://commons.wikimedia.org/wiki/File:Keyboard_noise.ogg
-   https://commons.wikimedia.org/wiki/File:Typing_-_Model_F_122_1984.ogg
+   https://commons.wikimedia.org/wiki/File:Laptop_keyboard.ogg
 7. Typing fast — stephan — public domain dedication
    https://commons.wikimedia.org/wiki/File:Typing_fast.ogg
 8. Typing medium speed — teto_yasha — public domain dedication
