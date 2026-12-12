@@ -1,6 +1,6 @@
 # Sound assets and licenses
 
-The built-in sound selector uses real keyboard recordings. Recordings are downloaded during the Windows build and packed into the EXE. Profile 05 uses the WWS Macintosh SE/30 typing recording from Wikimedia Commons. Profile 06 remains a separate laptop keyboard recording. The build stops if any required sound is unavailable; it never silently duplicates another profile.
+The built-in sound selector uses real keyboard recordings. Recordings are downloaded during the Windows build and packed into the EXE. Profile 05 uses a standard desktop computer keyboard recording from Wikimedia Commons. Profile 06 remains a separate laptop keyboard recording. The build stops if any required sound is unavailable; it never silently duplicates another profile.
 
 1. Cherry MX Blue recording — Xaqaii — CC BY-SA 4.0
    https://commons.wikimedia.org/wiki/File:Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav
@@ -10,8 +10,8 @@ The built-in sound selector uses real keyboard recordings. Recordings are downlo
    https://commons.wikimedia.org/wiki/File:IBM_M2_sound.ogg
 4. IBM Model M keyboard — Cpuwhiz13 — public domain dedication
    https://commons.wikimedia.org/wiki/File:Modelm.ogg
-5. WWS Macintosh SE/30 typing — Wikimedia Commons.
-   https://commons.wikimedia.org/wiki/File:WWS_MacintoshSE30typing.ogg
+5. Computer keyboard typing — russiandoll — public domain dedication (CC0).
+   https://commons.wikimedia.org/wiki/File:Computer_keyboard.ogg
 7. Typing fast — stephan — public domain dedication
    https://commons.wikimedia.org/wiki/File:Typing_fast.ogg
 8. Typing medium speed — teto_yasha — public domain dedication
