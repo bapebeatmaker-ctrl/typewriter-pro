@@ -154,6 +154,7 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
                     seg["text"] = translated_text or seg["text"]
             except Exception as exc:
                 raise RuntimeError("Не удалось перевести текст. Проверь интернет-соединение и выбранный язык.\n" + str(exc))
+        segments.sort(key=lambda segment: (float(segment["start"]), float(segment["end"])))
         progress(85, "Собираю слова и временные метки…")
         all_words = []
         for seg_index, seg in enumerate(segments):
