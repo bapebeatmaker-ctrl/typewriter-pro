@@ -177,21 +177,35 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
 
 def make_items(data, mode):
     if mode in ("Буквы по времени", "Каждое слово сразу"):
-        items = [dict(w, x=0.5, y=0.83, mode=mode) for w in data["words"]]
-        # Each segment is laid out in natural reading order: left to right,
-        # with later words appearing in the next row when needed.
+        items = [dict(w, x=0.5, y=0.82, mode=mode) for w in data["words"]]
         by_segment = {}
         for item in items:
             by_segment.setdefault(item.get("segment", 0), []).append(item)
         for group in by_segment.values():
             group.sort(key=lambda item: (float(item["start"]), float(item["end"])))
-            for index, item in enumerate(group):
-                col = index % 7
-                row = index // 7
-                item["x"] = 0.10 + col * 0.13
-                item["y"] = max(0.08, 0.83 - row * 0.065)
-                item["visible_until"] = max(float(item.get("visible_until", item["end"])),
-                                            float(item["end"]))
+            rows, row, used = [], [], 0.0
+            max_line_width, gap = 0.82, 0.025
+            for item in group:
+                word_width = min(0.34, max(0.065, len(str(item["text"])) * 0.014 + 0.035))
+                needed = word_width if not row else word_width + gap
+                if row and used + needed > max_line_width:
+                    rows.append(row)
+                    row, used, needed = [], 0.0, word_width
+                row.append((item, word_width))
+                used += needed
+            if row:
+                rows.append(row)
+            row_step = min(0.12, 0.18 / max(1, len(rows) - 1))
+            for row_index, row_items in enumerate(rows):
+                line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
+                cursor = 0.5 - line_width / 2.0
+                y = 0.76 + row_index * row_step
+                for item, word_width in row_items:
+                    item["x"] = cursor + word_width / 2.0
+                    item["y"] = min(0.94, y)
+                    item["visible_until"] = max(float(item.get("visible_until", item["end"])),
+                                                float(item["end"]))
+                    cursor += word_width + gap
     else:
         grouped = []
         for seg in data["segments"]:
@@ -199,9 +213,7 @@ def make_items(data, mode):
             grouped.append({"text": " ".join(w["text"] for w in words),
                             "start": seg["start"], "end": seg["end"],
                             "visible_until": seg["end"]})
-        # Merge short fragments so each phrase has at least three words where possible.
-        merged = []
-        pending = None
+        merged, pending = [], None
         for item in grouped:
             if pending is None:
                 pending = dict(item)
@@ -219,7 +231,7 @@ def make_items(data, mode):
                 merged[-1]["visible_until"] = pending["visible_until"]
             else:
                 merged.append(pending)
-        items = [dict(item, x=0.5, y=0.83, mode=mode) for item in merged]
+        items = [dict(item, x=0.5, y=0.82, mode=mode) for item in merged]
         items.sort(key=lambda item: (float(item["start"]), float(item["end"])))
     return items
 
