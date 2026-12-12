@@ -72,8 +72,10 @@ class TypewriterProApp:
         self.text_editor.place(x=6, y=27, width=494, height=105)
         self.text_editor.bind("<<Modified>>", self._on_editor_change)
         self.text_editor.edit_modified(False)
-        self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0)
+        self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0, takefocus=True)
         self.canvas.place(x=6, y=138, width=494, height=462)
+        self.canvas.bind("<Enter>", self._canvas_enter)
+        self.canvas.bind("<Key>", self._on_key_type)
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
@@ -192,15 +194,19 @@ class TypewriterProApp:
         cw = max(1, self.canvas.winfo_width())
         ch = max(1, self.canvas.winfo_height())
         image = Image.new("RGBA", (cw, ch), (9, 11, 15, 255))
-        x0 = y0 = 0
-        pw, ph = cw, ch
+        selected_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
+        ratio_scale = min(cw / selected_size[0], ch / selected_size[1])
+        pw = max(1, int(selected_size[0] * ratio_scale))
+        ph = max(1, int(selected_size[1] * ratio_scale))
+        x0, y0 = (cw - pw) // 2, (ch - ph) // 2
         if frame is not None:
             source = frame.convert("RGB")
-            scale = min(cw / max(1, source.width), ch / max(1, source.height))
-            pw, ph = max(1, int(source.width * scale)), max(1, int(source.height * scale))
-            x0, y0 = (cw - pw) // 2, (ch - ph) // 2
-            source = source.resize((pw, ph), Image.Resampling.LANCZOS)
-            image.alpha_composite(source.convert("RGBA"), (x0, y0))
+            frame_scale = min(pw / max(1, source.width), ph / max(1, source.height))
+            fw = max(1, int(source.width * frame_scale))
+            fh = max(1, int(source.height * frame_scale))
+            source = source.resize((fw, fh), Image.Resampling.LANCZOS)
+            image.alpha_composite(source.convert("RGBA"), (x0 + (pw - fw) // 2,
+                                                           y0 + (ph - fh) // 2))
         self.media_canvas_rect = (x0, y0, pw, ph)
         draw = ImageDraw.Draw(image, "RGBA")
         try:
@@ -413,6 +419,28 @@ class TypewriterProApp:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def _canvas_enter(self, event=None):
+        if not self.subtitle_mode:
+            self.canvas.focus_set()
+
+    def _clear_subtitle_media(self):
+        self._stop_media()
+        self.subtitle_mode = False
+        self.subtitle_path = None
+        self.subtitle_items = []
+        self.subtitle_data = None
+        self.media_audio = None
+        self.media_preview_source = None
+        self.media_current_frame = None
+        self.media_position = 0.0
+        self.text_header.place(x=8, y=5)
+        self.text_editor.place(x=6, y=27, width=494, height=105)
+        self.canvas.place(x=6, y=138, width=494, height=462)
+        self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ")
+        self.rp.subtitle_file_label.configure(text="или перетащи файл сюда", fg="#94a3b8")
+        self.status.configure(text="Режим обычной печати")
+        self._update_preview()
+
     def _on_editor_change(self, event=None):
         if not self.text_editor.edit_modified():
             return
@@ -482,7 +510,7 @@ class TypewriterProApp:
         self.cursor_idx = sum(len(lines[i]) + 1 for i in range(nr)) + min(len(lines[nr]), c)
 
     def _on_key_type(self, e):
-        if self.playing: return
+        if self.playing or self.subtitle_mode: return
         ks = e.keysym
         if ks == "Left": self.cursor_idx = max(0, self.cursor_idx - 1)
         elif ks == "Right": self.cursor_idx = min(len(self.text_str), self.cursor_idx + 1)
@@ -501,6 +529,9 @@ class TypewriterProApp:
             if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
             self.text_str = self.text_str[:self.cursor_idx] + e.char + self.text_str[self.cursor_idx:]; self.cursor_idx += 1
         else: return
+        self.text_editor.delete("1.0", "end")
+        self.text_editor.insert("1.0", self.text_str)
+        self.text_editor.edit_modified(False)
         self._update_preview()
 
     def randomize_all(self):
@@ -513,6 +544,8 @@ class TypewriterProApp:
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
         self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()}"); self._update_preview()
+        if self.subtitle_mode:
+            return
         if not self.playing: self.toggle_play()
 
     def _get_cfg(self):
