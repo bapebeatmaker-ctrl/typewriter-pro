@@ -54,7 +54,7 @@ jobs:
         id: previous-artifact
         shell: pwsh
         env:
-          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
           $runs = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs?status=success&per_page=30" -Headers $headers
@@ -71,8 +71,8 @@ jobs:
         with:
           name: TYPEWRITER_PRO_Windows
           path: previous_build
-          run-id: \${{ steps.previous-artifact.outputs.run_id }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ steps.previous-artifact.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract the original ten keyboard recordings
         if: steps.sounds-cache.outputs.cache-hit != 'true'
