@@ -99,7 +99,7 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
         model = WhisperModel(model_size, device="cpu", compute_type="int8", download_root=cache)
         lang = None if source_language == "auto" else source_language
         segments_iter, info = model.transcribe(
-            wav, language=lang, word_timestamps=True, vad_filter=True,
+            wav, language=lang, word_timestamps=True, vad_filter=False,
             beam_size=5, condition_on_previous_text=True
         )
         segments = []
