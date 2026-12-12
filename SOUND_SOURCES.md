@@ -10,8 +10,8 @@ The built-in sound selector uses real recordings, not synthesized tones. Recordi
    https://commons.wikimedia.org/wiki/File:IBM_M2_sound.ogg
 4. IBM Model M keyboard — Cpuwhiz13 — public domain dedication
    https://commons.wikimedia.org/wiki/File:Modelm.ogg
-5. Desktop keyboard recording — Yuyudevil — public domain dedication
-   https://commons.wikimedia.org/wiki/File:Keyboard_noise.ogg
+5. Pop It fidget toy popping — tapochqa (Freesound), distributed on Pixabay under the Pixabay Content License.
+   https://pixabay.com/sound-effects/film-special-effects-pop-it-popping-94392/
    https://commons.wikimedia.org/wiki/File:Laptop_keyboard.ogg
 7. Typing fast — stephan — public domain dedication
    https://commons.wikimedia.org/wiki/File:Typing_fast.ogg
