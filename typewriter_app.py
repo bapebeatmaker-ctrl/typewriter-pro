@@ -337,6 +337,7 @@ class TypewriterProApp:
         self.media_token += 1
         token = self.media_token
         self.play_btn.configure(text="■ ПАУЗА")
+        sd.stop()
         sd.play(audio, self.media_sr, blocking=False, loop=False)
         if self.media_has_video:
             selected_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
@@ -480,6 +481,9 @@ class TypewriterProApp:
         self._stop_media()
         self.playing = False
         self.subtitle_mode = False
+        self.root.configure(bg="#13151a")
+        self.mid_frame.configure(highlightbackground="#2e3440", highlightcolor="#2e3440", highlightthickness=2)
+        self.rp.set_subtitle_active(False)
         self.subtitle_path = None
         self.subtitle_items = []
         self.subtitle_data = None
@@ -487,7 +491,7 @@ class TypewriterProApp:
         self.media_preview_source = None
         self.media_current_frame = None
         self.media_position = 0.0
-        self.canvas.place(x=6, y=6, width=494, height=594)
+        self.canvas.place(x=6, y=6, width=524, height=614)
         self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ")
         self.save_btn.configure(text="СОХРАНИТЬ MOV (АЛЬФА)")
         self.rp.subtitle_file_label.configure(text="или перетащи файл сюда", fg="#94a3b8")
