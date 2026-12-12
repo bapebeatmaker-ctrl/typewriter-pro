@@ -1,6 +1,10 @@
 name: Build TYPEWRITER PRO EXE
 on: [push]
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: typewriter-pro-build
   cancel-in-progress: true
@@ -38,50 +42,97 @@ jobs:
             try { Invoke-WebRequest -Uri $u -OutFile "bundled_fonts/$fn" } catch { Write-Warning "Font download skipped: $u" }
           }
 
-      - name: Download ten unique keyboard recordings
+      - name: Restore bundled keyboard recordings cache
+        uses: actions/cache@v4
+        id: sounds-cache
+        with:
+          path: bundled_sounds
+          key: typewriter-keyboard-sounds-v1
+
+      - name: Find latest successful TYPEWRITER PRO artifact
+        if: steps.sounds-cache.outputs.cache-hit != 'true'
+        id: previous-artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
+          $runs = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs?status=success&per_page=30" -Headers $headers
+          $run = $runs.workflow_runs | Where-Object { $_.id -ne [int64]$env:GITHUB_RUN_ID -and $_.path -eq ".github/workflows/build.yml" } | Select-Object -First 1
+          if (-not $run) { throw "No previous successful TYPEWRITER PRO build is available." }
+          $artifacts = Invoke-RestMethod -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/runs/$($run.id)/artifacts" -Headers $headers
+          $artifact = $artifacts.artifacts | Where-Object { $_.name -eq "TYPEWRITER_PRO_Windows" -and -not $_.expired } | Select-Object -First 1
+          if (-not $artifact) { throw "Previous TYPEWRITER_PRO_Windows artifact is missing or expired." }
+          "run_id=$($run.id)" >> $env:GITHUB_OUTPUT
+
+      - name: Download previous verified EXE
+        if: steps.sounds-cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: TYPEWRITER_PRO_Windows
+          path: previous_build
+          run-id: \${{ steps.previous-artifact.outputs.run_id }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract the original ten keyboard recordings
+        if: steps.sounds-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
-          $files = @(
-            @("01_cherry_mx_blue.wav", "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav"),
-            @("02_cherry_mx_red.wav", "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
-            @("03_ibm_m2.ogg", "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"),
-            @("04_ibm_model_m.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"),
-            @("05_computer_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/a/a4/Computer_keyboard.ogg"),
-            @("06_laptop_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/6/67/Laptop_keyboard.ogg"),
-            @("07_typing_fast.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"),
-            @("08_typing_medium.ogg", "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"),
-            @("09_typing_hunt_peck.ogg", "https://upload.wikimedia.org/wikipedia/commons/c/c5/Typing_hunt_and_peck.ogg"),
-            @("10_smith_corona.ogg", "https://upload.wikimedia.org/wikipedia/commons/d/d7/Smith-Corona_Prestige_Auto_12_typing.ogg")
-          )
-          foreach ($item in $files) {
-            $dest = "bundled_sounds/$($item[0])"
-            
-            $downloaded = $false
-            for ($attempt = 1; $attempt -le 5 -and -not $downloaded; $attempt++) {
-              try {
-                Invoke-WebRequest -Uri $item[1] -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (keyboard sound assets)" }
-                if ((Get-Item $dest).Length -lt 1000) { throw "Downloaded file is too small" }
-                $downloaded = $true
-              } catch {
-                if (Test-Path $dest) { Remove-Item $dest -Force }
-                if ($attempt -lt 5) { Start-Sleep -Seconds (5 * $attempt) }
-                else { throw "Required unique recording $($item[0]) could not be downloaded: $($_.Exception.Message)" }
-              }
-            }
-            Start-Sleep -Seconds 2
-          }
-          $hashes = @{}
-          foreach ($item in $files) {
-            $dest = "bundled_sounds/$($item[0])"
-            if (-not (Test-Path $dest)) { throw "Missing required recording: $dest" }
-            $hash = (Get-FileHash $dest -Algorithm SHA256).Hash
-            if ($hashes.ContainsKey($hash)) {
-              throw "Duplicate keyboard recordings detected: $($hashes[$hash]) and $($item[0])"
-            }
-            $hashes[$hash] = $item[0]
-          }
-          if ($hashes.Count -ne 10) { throw "Expected 10 different keyboard recordings, got $($hashes.Count)." }
+          @'
+          import hashlib
+          import os
+          import struct
+          import zlib
+
+          exe_path = os.path.join("previous_build", "TYPEWRITER_PRO.exe")
+          if not os.path.isfile(exe_path):
+              raise SystemExit("Previous TYPEWRITER_PRO.exe was not downloaded.")
+          data = open(exe_path, "rb").read()
+          magic = b"MEI\x0c\x0b\x0a\x0b\x0e"
+          cookie_pos = data.rfind(magic)
+          if cookie_pos < 0:
+              raise SystemExit("Previous EXE is not a PyInstaller archive.")
+          if b"python" in data[cookie_pos + 24:cookie_pos + 88].lower():
+              cookie_size = 88
+              _, package_len, toc_offset, toc_len, _, _ = struct.unpack("!8sIIii64s", data[cookie_pos:cookie_pos + cookie_size])
+          else:
+              cookie_size = 24
+              _, package_len, toc_offset, toc_len, _ = struct.unpack("!8siiii", data[cookie_pos:cookie_pos + cookie_size])
+          tail = len(data) - cookie_pos - cookie_size
+          overlay_pos = len(data) - (package_len + tail)
+          toc_pos = overlay_pos + toc_offset
+          cursor = toc_pos
+          toc_end = toc_pos + toc_len
+          output_dir = "bundled_sounds"
+          os.makedirs(output_dir, exist_ok=True)
+          extracted = []
+          while cursor < toc_end:
+              entry_size = struct.unpack("!i", data[cursor:cursor + 4])[0]
+              entry_pos, compressed_size, original_size, compressed, type_code = struct.unpack(
+                  "!IIIBc", data[cursor + 4:cursor + 18])
+              name = data[cursor + 18:cursor + entry_size].decode("utf-8", "replace").rstrip("\0")
+              cursor += entry_size
+              normalized = name.replace("\\", "/")
+              if not normalized.startswith("bundled_sounds/"):
+                  continue
+              payload = data[overlay_pos + entry_pos:overlay_pos + entry_pos + compressed_size]
+              if compressed:
+                  payload = zlib.decompress(payload)
+              if len(payload) != original_size:
+                  raise SystemExit("Corrupt sound asset in previous EXE: " + name)
+              filename = normalized.rsplit("/", 1)[-1]
+              target = os.path.join(output_dir, filename)
+              with open(target, "wb") as stream:
+                  stream.write(payload)
+              extracted.append((filename, hashlib.sha256(payload).hexdigest()))
+          if len(extracted) != 10:
+              raise SystemExit(f"Expected 10 bundled keyboard recordings, extracted {len(extracted)}.")
+          if len({digest for _, digest in extracted}) != 10:
+              raise SystemExit("Previous EXE contains duplicate keyboard recordings.")
+          for filename, digest in extracted:
+              print(f"Restored {filename}: {digest}")
+          '@ | python -
+
       - name: Install dependencies
         run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg tkinterdnd2 faster-whisper deep-translator pyinstaller
       - name: Check Python syntax
