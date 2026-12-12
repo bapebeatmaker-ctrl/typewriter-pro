@@ -2,17 +2,22 @@ import os
 import time
 import random
 import threading
+import subprocess
+import tempfile
 import tkinter as tk
-from tkinter import filedialog, colorchooser
+from tkinter import filedialog, colorchooser, messagebox
 from tkinterdnd2 import TkinterDnD
-from PIL import Image, ImageTk
+from PIL import Image, ImageTk, ImageDraw, ImageFont
+import numpy as np
+import soundfile as sf
+import imageio_ffmpeg
 import sounddevice as sd
 from kbd_sound import SOUND_PROFILES, build_synced_audio
 from font_engine import scan_bilingual_fonts
 from font_picker import VisualFontPicker
 from type_render import BADGE_STYLES, build_typing_timeline, render_frame_2x, export_transparent_video
 from ui_panels import RightControlPanel
-from subtitle_ui import AutoSubtitleWindow
+from subtitles_engine import transcribe_media, make_items, probe_media, load_video_preview, export_subtitles
 
 class TypewriterProApp:
     def __init__(self, root):
@@ -31,6 +36,25 @@ class TypewriterProApp:
         self.custom_wav, self.playing = None, False
         self.custom_sound_active = False
         self.subtitle_window = None
+        self.subtitle_mode = False
+        self.subtitle_path = None
+        self.subtitle_items = []
+        self.subtitle_data = None
+        self.media_audio = None
+        self.media_sr = 48000
+        self.media_duration = 0.0
+        self.media_position = 0.0
+        self.media_playing = False
+        self.media_started_at = 0.0
+        self.media_start_position = 0.0
+        self.media_has_video = False
+        self.media_preview_source = None
+        self.media_current_frame = None
+        self.media_proc = None
+        self.media_token = 0
+        self.media_item_boxes = []
+        self.media_canvas_rect = (0, 0, 1, 1)
+        self.media_drag_index = None
         self._build_ui()
         self._update_preview()
 
@@ -42,13 +66,17 @@ class TypewriterProApp:
         self.picker.pack(fill="both", expand=True)
         mid = tk.Frame(self.root, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
         mid.place(x=316, y=14, width=510, height=610)
-        tk.Label(mid, text="ТЕКСТ ДЛЯ ПЕЧАТИ — Ctrl+A / Ctrl+V / Delete работают обычно", bg="#181b22", fg="#94a3b8", font=("Arial", 9, "bold")).place(x=8, y=5)
+        self.text_header = tk.Label(mid, text="ТЕКСТ ДЛЯ ПЕЧАТИ — Ctrl+A / Ctrl+V / Delete работают обычно", bg="#181b22", fg="#94a3b8", font=("Arial", 9, "bold"))
+        self.text_header.place(x=8, y=5)
         self.text_editor = tk.Text(mid, wrap="word", undo=True, font=("Arial", 11), bg="#0d0f12", fg="#f8fafc", insertbackground="white", selectbackground="#2563eb", selectforeground="white", relief="flat", padx=8, pady=6)
         self.text_editor.place(x=6, y=27, width=494, height=105)
         self.text_editor.bind("<<Modified>>", self._on_editor_change)
         self.text_editor.edit_modified(False)
         self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0)
         self.canvas.place(x=6, y=138, width=494, height=462)
+        self.canvas.bind("<Button-1>", self._media_drag_start)
+        self.canvas.bind("<B1-Motion>", self._media_drag_move)
+        self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
         bot = tk.Frame(self.root, bg="#1c1f26")
         bot.place(x=316, y=634, width=510, height=92)
         self.play_btn = tk.Button(bot, text="▶ PLAY СО ЗВУКОМ", bg="#3b82f6", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.toggle_play)
@@ -56,18 +84,334 @@ class TypewriterProApp:
         tk.Button(bot, text="⚡ RANDOM", bg="#dc2626", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.randomize_all).place(x=207, y=12, width=115, height=38)
         self.save_btn = tk.Button(bot, text="СОХРАНИТЬ MOV (АЛЬФА)", bg="#10b981", fg="white", font=("Arial", 9, "bold"), relief="flat", cursor="hand2", command=self.save_video)
         self.save_btn.place(x=332, y=12, width=166, height=38)
-        tk.Button(bot, text="АВТОСУБТИТРЫ", bg="#7c3aed", fg="white", font=("Arial", 9, "bold"),
-                  relief="flat", cursor="hand2", command=self.open_auto_subtitles).place(x=12, y=56, width=185, height=28)
-        self.status = tk.Label(bot, text="Стрелки ← → ↑ ↓ двигают курсор | ⚡ RANDOM меняет цвета", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
-        self.status.place(x=207, y=60)
+        self.status = tk.Label(bot, text="Перетащи видео / аудио в правую панель для автосубтитров", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
+        self.status.place(x=12, y=60)
         self.rp = RightControlPanel(self.root, self)
         self.rp.place(x=838, y=14, width=286, height=712)
 
     def open_auto_subtitles(self):
-        if self.subtitle_window is not None and self.subtitle_window.winfo_exists():
-            self.subtitle_window.lift()
+        self.status.configure(text="Автосубтитры теперь работают прямо на главном экране")
+
+    def _choose_subtitle_media(self):
+        path = filedialog.askopenfilename(parent=self.root,
+            filetypes=[("Аудио и видео", "*.*")])
+        if path:
+            self._set_subtitle_media(path)
+
+    def _on_subtitle_media_drop(self, event):
+        try:
+            paths = self.root.tk.splitlist(event.data)
+            if paths:
+                self._set_subtitle_media(paths[0])
+        except Exception as exc:
+            self.status.configure(text=f"Не удалось открыть файл: {exc}")
+
+    def _set_subtitle_media(self, path):
+        if not os.path.isfile(path):
             return
-        self.subtitle_window = AutoSubtitleWindow(self.root, self)
+        self._stop_media()
+        self.subtitle_mode = True
+        self.subtitle_path = path
+        self.subtitle_items = []
+        self.subtitle_data = None
+        self.media_audio = None
+        self.media_position = 0.0
+        self.media_current_frame = None
+        self.text_header.place_forget()
+        self.text_editor.place_forget()
+        self.canvas.place(x=6, y=6, width=494, height=594)
+        self.rp.subtitle_file_label.configure(text=os.path.basename(path), fg="#e2e8f0")
+        self.play_btn.configure(text="▶ PLAY ВИДЕО / СУБТИТРЫ")
+        self.status.configure(text="Файл загружен. Автоматически распознаю речь…")
+        self._render_subtitle_frame(None, 0.0)
+
+        source = self.rp.subtitle_source_var.get()
+        target = self.rp.subtitle_target_var.get()
+        translate = self.rp.subtitle_translate_var.get()
+        mode = self.rp.subtitle_mode_var.get()
+
+        def progress(value, message):
+            self.root.after(0, lambda m=message: self.status.configure(text=m))
+
+        def work():
+            wav_path = None
+            try:
+                dimensions, has_video = probe_media(path)
+                preview = load_video_preview(path) if has_video else None
+                fd, wav_path = tempfile.mkstemp(prefix="typewriter_media_", suffix=".wav")
+                os.close(fd)
+                ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+                cmd = [ffmpeg, "-y", "-i", path, "-vn", "-ac", "2", "-ar", "48000",
+                       "-c:a", "pcm_f32le", wav_path]
+                result = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+                if result.returncode != 0:
+                    raise RuntimeError("Не удалось прочитать аудиодорожку.\n" + result.stderr[-1200:])
+                audio, sr = sf.read(wav_path, dtype="float32", always_2d=True)
+                if audio.size == 0:
+                    raise RuntimeError("В выбранном файле не найдена аудиодорожка.")
+                duration = len(audio) / float(sr)
+                from subtitles_engine import WHISPER_LANGUAGES, LANGUAGES
+                data = transcribe_media(path, "small",
+                    WHISPER_LANGUAGES.get(source, "auto"),
+                    LANGUAGES.get(target, "ru"), translate, progress)
+                items = make_items(data, mode)
+                self.root.after(0, self._subtitle_media_ready, path, dimensions,
+                                has_video, preview, audio, sr, duration, data, items)
+            except Exception as exc:
+                self.root.after(0, self._subtitle_media_error, str(exc))
+            finally:
+                if wav_path:
+                    try:
+                        os.remove(wav_path)
+                    except OSError:
+                        pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _subtitle_media_ready(self, path, dimensions, has_video, preview,
+                              audio, sr, duration, data, items):
+        self.media_has_video = has_video
+        self.media_preview_source = preview
+        self.media_current_frame = preview
+        self.media_audio = audio
+        self.media_sr = sr
+        self.media_duration = min(float(duration), float(data.get("duration", duration)))
+        self.media_position = 0.0
+        self.subtitle_data = data
+        self.subtitle_items = items
+        self.status.configure(text=f"Готово: {len(items)} объектов · {self.media_duration:.1f} сек. Нажми PLAY")
+        self._update_preview()
+
+    def _subtitle_media_error(self, message):
+        self.status.configure(text="Ошибка обработки аудио / видео")
+        messagebox.showerror("Автосубтитры", message, parent=self.root)
+
+    def _render_subtitle_frame(self, frame, current_time):
+        if not hasattr(self, "canvas") or not self.subtitle_mode:
+            return
+        cw = max(1, self.canvas.winfo_width())
+        ch = max(1, self.canvas.winfo_height())
+        image = Image.new("RGBA", (cw, ch), (9, 11, 15, 255))
+        x0 = y0 = 0
+        pw, ph = cw, ch
+        if frame is not None:
+            source = frame.convert("RGB")
+            scale = min(cw / max(1, source.width), ch / max(1, source.height))
+            pw, ph = max(1, int(source.width * scale)), max(1, int(source.height * scale))
+            x0, y0 = (cw - pw) // 2, (ch - ph) // 2
+            source = source.resize((pw, ph), Image.Resampling.LANCZOS)
+            image.alpha_composite(source.convert("RGBA"), (x0, y0))
+        self.media_canvas_rect = (x0, y0, pw, ph)
+        draw = ImageDraw.Draw(image, "RGBA")
+        try:
+            font_size = max(12, int(self.rp.f_size.get() * 0.58))
+            font = ImageFont.truetype(self.cur_font["path"], font_size)
+        except Exception:
+            font = ImageFont.load_default()
+        text_color = (*self.text_col, 255)
+        badge_alpha = int(255 * self.rp.b_alpha.get() / 100)
+        stroke = max(0, int(self.rp.stroke_w.get() / 2))
+        badge_enabled = self.rp.badge_var.get() != "Без плашки (Прозрачный фон)"
+        self.media_item_boxes = []
+        for index, item in enumerate(self.subtitle_items):
+            start = float(item.get("start", 0.0))
+            end = max(start + 0.03, float(item.get("end", start + 0.03)))
+            visible_until = max(end, float(item.get("visible_until", end)))
+            if current_time < start or current_time > visible_until:
+                continue
+            text = str(item.get("text", ""))
+            if item.get("mode") == "Буквы по времени" and current_time < end:
+                ratio = max(0.0, min(1.0, (current_time - start) / max(0.03, end - start)))
+                count = max(1, min(len(text), int(np.ceil(len(text) * ratio))))
+                text = text[:count]
+            if not text:
+                continue
+            cx = x0 + int(float(item.get("x", 0.5)) * pw)
+            cy = y0 + int(float(item.get("y", 0.83)) * ph)
+            bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            tx, ty = cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1]
+            bounds = (cx - tw // 2, cy - th // 2, cx + tw // 2, cy + th // 2)
+            if badge_enabled and badge_alpha:
+                pad_x, pad_y = 8, 5
+                draw.rounded_rectangle((bounds[0] - pad_x, bounds[1] - pad_y,
+                                        bounds[2] + pad_x, bounds[3] + pad_y),
+                                       radius=7, fill=(*self.badge_col, badge_alpha))
+            draw.text((tx, ty), text, font=font, fill=text_color,
+                      stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+            self.media_item_boxes.append((index, (bounds[0] - 10, bounds[1] - 8,
+                                                  bounds[2] + 10, bounds[3] + 8)))
+        self.media_preview_tk = ImageTk.PhotoImage(image)
+        self.canvas.delete("all")
+        self.canvas.create_image(cw // 2, ch // 2, image=self.media_preview_tk, anchor="center")
+
+    def _media_drag_start(self, event):
+        if not self.subtitle_mode:
+            return
+        self.media_drag_index = None
+        for index, bounds in reversed(self.media_item_boxes):
+            if bounds[0] <= event.x <= bounds[2] and bounds[1] <= event.y <= bounds[3]:
+                self.media_drag_index = index
+                break
+
+    def _media_drag_move(self, event):
+        if not self.subtitle_mode or self.media_drag_index is None:
+            return
+        x0, y0, pw, ph = self.media_canvas_rect
+        item = self.subtitle_items[self.media_drag_index]
+        item["x"] = max(0.02, min(0.98, (event.x - x0) / max(1, pw)))
+        item["y"] = max(0.04, min(0.96, (event.y - y0) / max(1, ph)))
+        self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                    self.media_position)
+
+    def _media_drag_end(self, event):
+        self.media_drag_index = None
+
+    def _toggle_media_play(self):
+        if not self.subtitle_items or self.media_audio is None:
+            self.status.configure(text="Дождись завершения распознавания речи")
+            return
+        if self.media_playing:
+            self.media_position = min(self.media_duration,
+                self.media_start_position + (time.perf_counter() - self.media_started_at))
+            self.media_playing = False
+            self.media_token += 1
+            if self.media_proc is not None:
+                try:
+                    self.media_proc.terminate()
+                except Exception:
+                    pass
+                self.media_proc = None
+            sd.stop()
+            self.play_btn.configure(text="▶ PLAY ВИДЕО / СУБТИТРЫ")
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
+            return
+
+        if self.media_position >= self.media_duration:
+            self.media_position = 0.0
+        start_at = self.media_position
+        audio = self.media_audio[int(start_at * self.media_sr):].copy()
+        if not self.rp.subtitle_mute_var.get():
+            events = []
+            for item in self.subtitle_items:
+                word = str(item.get("text", ""))
+                start = float(item.get("start", 0.0))
+                end = max(start + 0.04, float(item.get("end", start + 0.04)))
+                for char_index, char in enumerate(word):
+                    events.append((start + (end - start) * char_index / max(1, len(word)), char))
+            cfg = self._get_cfg()
+            keyboard = build_synced_audio(events, self.media_duration, cfg["sound_idx"],
+                                          cfg["custom_wav"], sr=self.media_sr)
+            keyboard = keyboard[int(start_at * self.media_sr):]
+            if len(keyboard) == len(audio):
+                audio = np.clip(audio + keyboard * 0.65, -1.0, 1.0)
+        self.media_start_position = start_at
+        self.media_started_at = time.perf_counter()
+        self.media_playing = True
+        self.media_token += 1
+        token = self.media_token
+        self.play_btn.configure(text="■ ПАУЗА")
+        sd.play(audio, self.media_sr, blocking=False)
+        if self.media_has_video:
+            threading.Thread(target=self._media_video_worker,
+                             args=(token, start_at), daemon=True).start()
+        else:
+            self._media_audio_tick(token)
+
+    def _media_audio_tick(self, token):
+        if token != self.media_token or not self.media_playing:
+            return
+        current = self.media_start_position + (time.perf_counter() - self.media_started_at)
+        if current >= self.media_duration:
+            self._media_playback_finished(token)
+            return
+        self.media_position = current
+        self._render_subtitle_frame(None, current)
+        self.root.after(30, lambda: self._media_audio_tick(token))
+
+    def _media_video_worker(self, token, start_at):
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        vf = "fps=30,scale=480:580:force_original_aspect_ratio=decrease,pad=480:580:(ow-iw)/2:(oh-ih)/2"
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", str(start_at),
+               "-re", "-i", self.subtitle_path, "-an", "-vf", vf,
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    bufsize=10**7)
+            self.media_proc = proc
+            frame_size = 480 * 580 * 3
+            frame_index = 0
+            while token == self.media_token and self.media_playing:
+                raw = proc.stdout.read(frame_size)
+                if len(raw) != frame_size:
+                    break
+                frame = Image.frombytes("RGB", (480, 580), raw)
+                current = start_at + frame_index / 30.0
+                self.root.after(0, lambda f=frame, t=current: self._media_video_tick(token, f, t))
+                frame_index += 1
+                if current >= self.media_duration:
+                    break
+        except Exception as exc:
+            self.root.after(0, lambda: self.status.configure(text=f"Ошибка видеоплеера: {exc}"))
+        finally:
+            if token == self.media_token:
+                self.root.after(0, lambda: self._media_playback_finished(token))
+
+    def _media_video_tick(self, token, frame, current):
+        if token != self.media_token or not self.media_playing:
+            return
+        self.media_position = min(current, self.media_duration)
+        self.media_current_frame = frame
+        self._render_subtitle_frame(frame, self.media_position)
+
+    def _media_playback_finished(self, token):
+        if token != self.media_token:
+            return
+        self.media_playing = False
+        self.media_position = self.media_duration
+        sd.stop()
+        self.media_proc = None
+        self.play_btn.configure(text="▶ PLAY ВИДЕО / СУБТИТРЫ")
+        self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                    self.media_position)
+
+    def _stop_media(self):
+        self.media_playing = False
+        self.media_token += 1
+        if self.media_proc is not None:
+            try:
+                self.media_proc.terminate()
+            except Exception:
+                pass
+            self.media_proc = None
+        sd.stop()
+
+    def _save_subtitles(self):
+        if not self.subtitle_path or not self.subtitle_items or not self.subtitle_data:
+            self.status.configure(text="Сначала дождись распознавания субтитров")
+            return
+        ext = ".mp4" if self.media_has_video else ".mov"
+        types = [("MP4 с видео и субтитрами", "*.mp4")] if self.media_has_video else [("MOV с прозрачным фоном", "*.mov")]
+        path = filedialog.asksaveasfilename(parent=self.root, defaultextension=ext, filetypes=types)
+        if not path:
+            return
+        style = {"font_path": self.cur_font["path"], "font_size": int(self.rp.f_size.get()),
+                 "text_color": self.text_col, "badge_color": self.badge_col,
+                 "badge_alpha": int(self.rp.b_alpha.get()), "stroke": int(self.rp.stroke_w.get())}
+        items = [dict(item) for item in self.subtitle_items]
+        self.save_btn.configure(state="disabled", text="РЕНДЕР СУБТИТРОВ…")
+        def work():
+            try:
+                export_subtitles(self.subtitle_path, path, items, self.media_duration, style,
+                                 lambda p, m: self.root.after(0, lambda: self.status.configure(text=m)))
+                self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
+                self.root.after(0, lambda: self.status.configure(text="Сохранено: " + os.path.basename(path)))
+            except Exception as exc:
+                self.root.after(0, lambda: self.save_btn.configure(state="normal", text="СОХРАНИТЬ MOV (АЛЬФА)"))
+                self.root.after(0, lambda: messagebox.showerror("Экспорт субтитров", str(exc), parent=self.root))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _on_editor_change(self, event=None):
         if not self.text_editor.edit_modified():
@@ -84,12 +428,23 @@ class TypewriterProApp:
         self.status.configure(text=f"Шрифт: {f_info['name']}"); self._update_preview()
 
     def _pick_tcol(self):
-        c = colorchooser.askcolor()[0]
-        if c: self.text_col = tuple(map(int, c)); self._update_preview()
+        c = colorchooser.askcolor(color=self._hex_color(self.text_col), parent=self.root)[0]
+        if c:
+            self.text_col = tuple(map(int, c))
+            if hasattr(self.rp, "text_color_swatch"):
+                self.rp.text_color_swatch.configure(bg=self._hex_color(self.text_col))
+            self._update_preview()
 
     def _pick_bcol(self):
-        c = colorchooser.askcolor()[0]
-        if c: self.badge_col = tuple(map(int, c)); self._update_preview()
+        c = colorchooser.askcolor(color=self._hex_color(self.badge_col), parent=self.root)[0]
+        if c:
+            self.badge_col = tuple(map(int, c))
+            if hasattr(self.rp, "badge_color_swatch"):
+                self.rp.badge_color_swatch.configure(bg=self._hex_color(self.badge_col))
+            self._update_preview()
+
+    def _hex_color(self, rgb):
+        return "#%02x%02x%02x" % tuple(rgb)
 
     def _on_snd_change(self, e=None):
         self.custom_sound_active = False
@@ -165,6 +520,10 @@ class TypewriterProApp:
         return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": self.rp.f_size.get(), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": self.rp.stroke_w.get(), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": len(SOUND_PROFILES) if self.custom_sound_active and self.custom_wav else SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
 
     def _update_preview(self, vis_txt=None, c_pos=None, cursor=True):
+        if self.subtitle_mode:
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
+            return
         cfg = self._get_cfg()
         im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, self.cursor_idx if c_pos is None else c_pos, cursor, cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
@@ -172,6 +531,9 @@ class TypewriterProApp:
         self.canvas.delete("all"); self.canvas.create_image(247, 231, image=self.tk_img, anchor="center")
 
     def toggle_play(self):
+        if self.subtitle_mode:
+            self._toggle_media_play()
+            return
         if self.playing: self.playing = False; sd.stop(); self.play_btn.configure(text="▶ PLAY СО ЗВУКОМ"); self._update_preview(); return
         if not self.text_str.strip():
             self.status.configure(text="Сначала введи или вставь текст для печати")
@@ -189,6 +551,9 @@ class TypewriterProApp:
         step()
 
     def save_video(self):
+        if self.subtitle_mode:
+            self._save_subtitles()
+            return
         p = filedialog.asksaveasfilename(defaultextension=".mov", filetypes=[("MOV ProRes 4444 (Прозрачный + Звук)", "*.mov"), ("WebM (Прозрачный + Звук)", "*.webm")])
         if not p: return
         if not self.text_str.strip():
