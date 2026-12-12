@@ -24,7 +24,7 @@ class TypewriterProApp:
         self.root = root
         self.root.app_ref = self
         self.root.title("TYPEWRITER PRO — Кириллица / Латиница + Синхронный Звук")
-        self.root.geometry("1140x740")
+        self.root.geometry("1160x760")
         self.root.configure(bg="#13151a")
         self.root.resizable(False, False)
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
@@ -37,6 +37,9 @@ class TypewriterProApp:
         self.custom_sound_active = False
         self.subtitle_window = None
         self.subtitle_mode = False
+        self.root.configure(bg="#13151a")
+        self.mid_frame.configure(highlightbackground="#2e3440", highlightcolor="#2e3440", highlightthickness=2)
+        self.rp.set_subtitle_active(False)
         self.subtitle_path = None
         self.subtitle_items = []
         self.subtitle_data = None
@@ -61,15 +64,16 @@ class TypewriterProApp:
 
     def _build_ui(self):
         left = tk.Frame(self.root, bg="#1c1f26")
-        left.place(x=14, y=14, width=290, height=712)
+        left.place(x=14, y=14, width=264, height=732)
         tk.Label(left, text="ШРИФТЫ (RU + EN)", bg="#1c1f26", fg="#94a3b8", font=("Arial", 10, "bold")).pack(anchor="w", padx=10, pady=(10, 2))
         self.picker = VisualFontPicker(left, self.fonts, self._set_font)
         self.picker.pack(fill="both", expand=True)
         mid = tk.Frame(self.root, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
-        mid.place(x=316, y=14, width=510, height=610)
-        # The preview canvas is the typing surface; there is no separate text field above it.
+        self.mid_frame = mid
+        mid.place(x=288, y=14, width=540, height=630)
+        # The preview canvas is the typing surface; no separate text field.
         self.canvas = tk.Canvas(mid, bg="#0d0f12", highlightthickness=0, takefocus=True)
-        self.canvas.place(x=6, y=6, width=494, height=594)
+        self.canvas.place(x=6, y=6, width=524, height=614)
         self.canvas.bind("<Enter>", self._canvas_enter)
         self.canvas.bind("<Key>", self._on_key_type)
         self.canvas.bind("<Control-v>", self._paste_from_clipboard)
@@ -78,16 +82,16 @@ class TypewriterProApp:
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
         bot = tk.Frame(self.root, bg="#1c1f26")
-        bot.place(x=316, y=634, width=510, height=92)
+        bot.place(x=288, y=654, width=540, height=92)
         self.play_btn = tk.Button(bot, text="▶ PLAY СО ЗВУКОМ", bg="#3b82f6", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.toggle_play)
-        self.play_btn.place(x=12, y=12, width=185, height=38)
-        tk.Button(bot, text="⚡ RANDOM", bg="#dc2626", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.randomize_all).place(x=207, y=12, width=115, height=38)
+        self.play_btn.place(x=12, y=12, width=195, height=38)
+        tk.Button(bot, text="⚡ RANDOM", bg="#dc2626", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.randomize_all).place(x=218, y=12, width=120, height=38)
         self.save_btn = tk.Button(bot, text="СОХРАНИТЬ MOV (АЛЬФА)", bg="#10b981", fg="white", font=("Arial", 9, "bold"), relief="flat", cursor="hand2", command=self.save_video)
-        self.save_btn.place(x=332, y=12, width=166, height=38)
+        self.save_btn.place(x=350, y=12, width=178, height=38)
         self.status = tk.Label(bot, text="Наведи курсор на экран и печатай · Ctrl+V — вставить", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
         self.rp = RightControlPanel(self.root, self)
-        self.rp.place(x=838, y=14, width=286, height=712)
+        self.rp.place(x=842, y=14, width=304, height=732)
 
     def open_auto_subtitles(self):
         self.status.configure(text="Автосубтитры теперь работают прямо на главном экране")
@@ -114,13 +118,16 @@ class TypewriterProApp:
         self.media_load_token += 1
         load_token = self.media_load_token
         self.subtitle_mode = True
+        self.root.configure(bg="#102536")
+        self.mid_frame.configure(highlightbackground="#38bdf8", highlightcolor="#38bdf8", highlightthickness=3)
+        self.rp.set_subtitle_active(True)
         self.subtitle_path = path
         self.subtitle_items = []
         self.subtitle_data = None
         self.media_audio = None
         self.media_position = 0.0
         self.media_current_frame = None
-        self.canvas.place(x=6, y=6, width=494, height=594)
+        self.canvas.place(x=6, y=6, width=524, height=614)
         self.rp.subtitle_file_label.configure(text=os.path.basename(path), fg="#e2e8f0")
         self.play_btn.configure(text="▶ PLAY")
         self.status.configure(text="Файл загружен. Автоматически распознаю речь…")
@@ -179,7 +186,8 @@ class TypewriterProApp:
         self.media_current_frame = preview
         self.media_audio = audio
         self.media_sr = sr
-        self.media_duration = min(float(duration), float(data.get("duration", duration)))
+        self.media_duration = len(audio) / float(sr)
+        self.media_audio = np.ascontiguousarray(audio, dtype=np.float32)
         self.media_position = 0.0
         self.subtitle_data = data
         self.subtitle_items = items
@@ -329,7 +337,7 @@ class TypewriterProApp:
         self.media_token += 1
         token = self.media_token
         self.play_btn.configure(text="■ ПАУЗА")
-        sd.play(audio, self.media_sr, blocking=False)
+        sd.play(audio, self.media_sr, blocking=False, loop=False)
         if self.media_has_video:
             selected_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
             preview_scale = min(480 / selected_size[0], 580 / selected_size[1])
