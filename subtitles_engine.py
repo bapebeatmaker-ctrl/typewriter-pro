@@ -192,7 +192,7 @@ def _font(path, size):
     except Exception:
         return ImageFont.load_default()
 
-def _draw_item(draw, item, t, size, font, text_rgb, badge_rgb, badge_alpha, stroke):
+def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke):
     start, end = float(item["start"]), max(float(item["start"]) + 0.03, float(item["end"]))
     if t < start or t > end:
         return
@@ -201,11 +201,11 @@ def _draw_item(draw, item, t, size, font, text_rgb, badge_rgb, badge_alpha, stro
         ratio = max(0.0, min(1.0, (t - start) / max(0.03, end - start)))
         count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
         text = text[:count]
-    f = _font(font, size)
+    f = _font(font, font_size)
     box = draw.textbbox((0, 0), text, font=f, stroke_width=stroke)
     tw, th = box[2] - box[0], box[3] - box[1]
-    cx, cy = int(item.get("x", 0.5) * size[0]), int(item.get("y", 0.8) * size[1])
-    pad_x, pad_y = max(8, size[0] // 100), max(5, size[1] // 180)
+    cx, cy = int(item.get("x", 0.5) * canvas_size[0]), int(item.get("y", 0.8) * canvas_size[1])
+    pad_x, pad_y = max(8, canvas_size[0] // 100), max(5, canvas_size[1] // 180)
     x0, y0, x1, y1 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y, cx + tw // 2 + pad_x, cy + th // 2 + pad_y
     if badge_alpha > 0:
         draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, size[1] // 100),
