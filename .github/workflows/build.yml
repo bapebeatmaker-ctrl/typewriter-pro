@@ -56,7 +56,7 @@ jobs:
             @("02_cherry_mx_red.wav", "https://upload.wikimedia.org/wikipedia/commons/b/b7/Cherry_Mx_reds_sound_for_cherry_gmbh_wikipedia_page.wav"),
             @("03_ibm_m2.ogg", "https://upload.wikimedia.org/wikipedia/commons/1/16/IBM_M2_sound.ogg"),
             @("04_ibm_model_m.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4d/Modelm.ogg"),
-            @("05_soft_keyboard_asmr.mp3", "https://pixabay.com/sound-effects/film-special-effects-typing-keyboard-asmr-356116/"),
+            @("05_soft_keyboard_asmr.mp3", "https://sfxmint.com/dl/office-keyboard-71.mp3"),
             @("06_laptop_keyboard.ogg", "https://upload.wikimedia.org/wikipedia/commons/6/67/Laptop_keyboard.ogg"),
             @("07_typing_fast.ogg", "https://upload.wikimedia.org/wikipedia/commons/4/4f/Typing_fast.ogg"),
             @("08_typing_medium.ogg", "https://upload.wikimedia.org/wikipedia/commons/3/34/Typing_medium_speed.ogg"),
