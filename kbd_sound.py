@@ -69,6 +69,35 @@ def _decode_audio(path, sr=48000, max_seconds=90):
             pass
 
 
+def _comfort_process(clip, sr):
+    """Gentle EQ and output ceiling for comfortable listening."""
+    x = np.asarray(clip, dtype=np.float32).copy()
+    if len(x) < 2:
+        return x
+    # High-pass at 95 Hz removes rumble and excessive sub-bass.
+    hp_alpha = (1.0 / (2.0 * np.pi * 95.0)) / ((1.0 / (2.0 * np.pi * 95.0)) + (1.0 / sr))
+    y = np.empty_like(x)
+    previous_x = 0.0
+    previous_y = 0.0
+    for i, sample in enumerate(x):
+        current = hp_alpha * (previous_y + float(sample) - previous_x)
+        y[i] = current
+        previous_x = float(sample)
+        previous_y = current
+    # Gentle 4 dB-ish reduction of the low band below about 220 Hz.
+    lp_alpha = (1.0 / (2.0 * np.pi * 220.0)) / ((1.0 / (2.0 * np.pi * 220.0)) + (1.0 / sr))
+    low = np.empty_like(y)
+    state = 0.0
+    for i, sample in enumerate(y):
+        state += lp_alpha * (float(sample) - state)
+        low[i] = state
+    y = y - low * 0.38
+    # Never boost quiet recordings; only cap loud peaks.
+    peak = float(np.max(np.abs(y))) if y.size else 0.0
+    if peak > 0.32:
+        y *= 0.32 / peak
+    return y.astype(np.float32)
+
 def _extract_real_keypresses(data, sr):
     """
     Выделяет короткие фрагменты отдельных нажатий из настоящей записи.
@@ -116,18 +145,18 @@ def _extract_real_keypresses(data, sr):
         if len(clip) >= int(sr * 0.025):
             peak = float(np.max(np.abs(clip)))
             if peak > 0.008:
-                clips.append((clip / max(peak, 1e-8) * 0.82).astype(np.float32))
+                clips.append(_comfort_process(clip, sr))
 
     # Запасной вариант для записей с непрерывным/ровным уровнем.
     if len(clips) < 2:
         chunk = int(sr * 0.085)
         clips = [
-            data[i:i + chunk].astype(np.float32)
+            _comfort_process(data[i:i + chunk], sr)
             for i in range(0, max(0, len(data) - chunk), chunk)
             if np.max(np.abs(data[i:i + chunk])) > 0.008
         ]
 
-    return clips[:180] or [data[:int(sr * 0.12)]]
+    return clips[:180] or [_comfort_process(data[:int(sr * 0.12)], sr)]
 
 
 @lru_cache(maxsize=12)
@@ -196,5 +225,8 @@ def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000
         stereo[pos:end, 0] += seg * vol * (1.0 - max(0.0, pan))
         stereo[pos:end, 1] += seg * vol * (1.0 + min(0.0, pan))
 
+    # Conservative master ceiling; do not normalize quiet tracks upward.
     peak = float(np.max(np.abs(stereo))) if stereo.size else 0.0
-    return stereo / peak * 0.92 if peak > 0.92 else stereo
+    if peak > 0.32:
+        stereo *= 0.32 / peak
+    return stereo
