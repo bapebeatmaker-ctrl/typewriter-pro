@@ -1,6 +1,6 @@
 # Sound assets and licenses
 
-The built-in sound selector uses real recordings, not synthesized tones. The recordings are downloaded from Wikimedia Commons during the Windows build and packed into the EXE.
+The built-in sound selector uses real recordings, not synthesized tones. Recordings are downloaded from Wikimedia Commons during the Windows build and packed into the EXE. If Wikimedia temporarily blocks the Macintosh SE/30 download, profile 06 uses a second copy of the real fast-typing recording instead, so the build can still complete.
 
 1. Cherry MX Blue recording — Xaqaii — CC BY-SA 4.0
    https://commons.wikimedia.org/wiki/File:Cherry_mx_blue_sound_for_ncherry_company_gmbh.wav
@@ -12,7 +12,7 @@ The built-in sound selector uses real recordings, not synthesized tones. The rec
    https://commons.wikimedia.org/wiki/File:Modelm.ogg
 5. Desktop keyboard recording — Yuyudevil — public domain dedication
    https://commons.wikimedia.org/wiki/File:Keyboard_noise.ogg
-6. Macintosh SE/30 typing — Work With Sounds / Torsten Nilsson — CC BY 4.0; Wikimedia VRT permission record
+6. Additional typing profile — fallback copy of “Typing fast” by stephan (public domain). The build attempts to use the Macintosh SE/30 recording by Work With Sounds / Torsten Nilsson (CC BY 4.0; Wikimedia VRT permission record) first:
    https://commons.wikimedia.org/wiki/File:WWS_MacintoshSE30typing.ogg
 7. Typing fast — stephan — public domain dedication
    https://commons.wikimedia.org/wiki/File:Typing_fast.ogg
@@ -23,6 +23,6 @@ The built-in sound selector uses real recordings, not synthesized tones. The rec
 10. Smith-Corona Prestige Auto 12 electric typewriter — lonemonk — CC BY 3.0
     https://commons.wikimedia.org/wiki/File:Smith-Corona_Prestige_Auto_12_typing.ogg
 
-The Cherry MX recordings are redistributed under CC BY-SA 4.0. Their source pages and license terms are retained above. The Macintosh recording is redistributed under CC BY 4.0 with attribution. The Smith-Corona recording is redistributed under CC BY 3.0 with attribution. The remaining files are public domain or CC0 as described on their source pages.
+The Cherry MX recordings are redistributed under CC BY-SA 4.0. Their source pages and license terms are retained above. When available, the Macintosh recording is redistributed under CC BY 4.0 with attribution; if Wikimedia rate-limits that download, profile 06 falls back to the public-domain fast-typing recording. The Smith-Corona recording is redistributed under CC BY 3.0 with attribution. The remaining files are public domain or CC0 as described on their source pages.
 
 Note: the ten currently bundled recordings are real physical-keyboard/typewriter recordings. They are not represented as official Apple iOS or Google Gboard system sound files.
