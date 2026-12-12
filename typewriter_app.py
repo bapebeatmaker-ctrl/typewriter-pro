@@ -37,9 +37,6 @@ class TypewriterProApp:
         self.custom_sound_active = False
         self.subtitle_window = None
         self.subtitle_mode = False
-        self.root.configure(bg="#13151a")
-        self.mid_frame.configure(highlightbackground="#2e3440", highlightcolor="#2e3440", highlightthickness=2)
-        self.rp.set_subtitle_active(False)
         self.subtitle_path = None
         self.subtitle_items = []
         self.subtitle_data = None
@@ -60,6 +57,9 @@ class TypewriterProApp:
         self.media_canvas_rect = (0, 0, 1, 1)
         self.media_drag_index = None
         self._build_ui()
+        # Эти элементы создаются внутри _build_ui(), поэтому настраиваем их только после создания.
+        self.mid_frame.configure(highlightbackground="#2e3440", highlightcolor="#2e3440", highlightthickness=2)
+        self.rp.set_subtitle_active(False)
         self._update_preview()
 
     def _build_ui(self):
