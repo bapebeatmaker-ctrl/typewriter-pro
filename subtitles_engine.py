@@ -208,17 +208,34 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     pad_x, pad_y = max(8, canvas_size[0] // 100), max(5, canvas_size[1] // 180)
     x0, y0, x1, y1 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y, cx + tw // 2 + pad_x, cy + th // 2 + pad_y
     if badge_alpha > 0:
-        draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, size[1] // 100),
+        draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
                                fill=(*badge_rgb, int(255 * badge_alpha / 100)))
     draw.text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
               fill=(*text_rgb, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
 
 def export_subtitles(input_path, output_path, items, duration, style, progress=None):
+    """Render subtitle frames directly into FFmpeg; avoids storing thousands of PNG files."""
     progress = progress or (lambda value, message: None)
-    dims, has_video = probe_media(input_path)
-    width, height = dims
+    (width, height), has_video = probe_media(input_path)
     fps = 30
-    tmp = tempfile.mkdtemp(prefix="typewriter_sub_export_")
+    ffmpeg = _ffmpeg()
+    raw_input = ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height}",
+                 "-r", str(fps), "-i", "pipe:0"]
+    if output_path.lower().endswith(".mp4"):
+        if not has_video:
+            raise RuntimeError("MP4 с вшитыми субтитрами требует видеофайл. Для аудио выбери MOV с альфа-каналом.")
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", input_path,
+               *raw_input, "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1[v]",
+               "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
+               "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+               "-shortest", output_path]
+    else:
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *raw_input,
+               "-i", input_path, "-map", "0:v", "-map", "1:a?", "-c:v", "prores_ks",
+               "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le",
+               "-shortest", output_path]
+    process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.PIPE)
     try:
         total = max(1, int(math.ceil(duration * fps)))
         for frame_no in range(total):
@@ -227,29 +244,20 @@ def export_subtitles(input_path, output_path, items, duration, style, progress=N
             draw = ImageDraw.Draw(image, "RGBA")
             for item in items:
                 _draw_item(draw, item, t, (width, height), style["font_path"],
-                           style["text_color"], style["badge_color"],
+                           style["font_size"], style["text_color"], style["badge_color"],
                            style["badge_alpha"], style["stroke"])
-            image.save(os.path.join(tmp, f"f_{frame_no:06d}.png"))
+            process.stdin.write(image.tobytes())
             if frame_no % max(1, fps * 2) == 0:
-                progress(int(10 + 70 * frame_no / total), "Рендерю субтитры…")
-        ffmpeg = _ffmpeg()
-        frames = os.path.join(tmp, "f_%06d.png")
-        if output_path.lower().endswith(".mp4"):
-            if not has_video:
-                raise RuntimeError("MP4 с вшитыми субтитрами требует видеофайл. Для аудио выбери MOV с альфа-каналом.")
-            cmd = [ffmpeg, "-y", "-i", input_path, "-framerate", str(fps), "-i", frames,
-                   "-filter_complex", "[0:v][1:v]overlay=0:0:shortest=1[v]",
-                   "-map", "[v]", "-map", "0:a?", "-c:v", "libx264", "-preset", "medium",
-                   "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
-                   "-shortest", output_path]
-        else:
-            cmd = [ffmpeg, "-y", "-framerate", str(fps), "-i", frames, "-i", input_path,
-                   "-map", "0:v", "-map", "1:a?", "-c:v", "prores_ks", "-profile:v", "4444",
-                   "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le", "-shortest", output_path]
-        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
-        if p.returncode != 0:
-            raise RuntimeError("Не удалось сохранить файл.\n" + p.stderr[-2200:])
+                progress(int(10 + 85 * frame_no / total), "Рендерю субтитры…")
+        process.stdin.close()
+        error = process.stderr.read().decode("utf-8", errors="replace")
+        code = process.wait()
+        if code != 0:
+            raise RuntimeError("Не удалось сохранить файл.\n" + error[-2200:])
         progress(100, "Экспорт завершён")
-    finally:
-        import shutil
-        shutil.rmtree(tmp, ignore_errors=True)
+    except Exception:
+        try:
+            process.kill()
+        except Exception:
+            pass
+        raise
