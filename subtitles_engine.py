@@ -204,6 +204,7 @@ def make_items(data, mode):
                 cursor = 0.5 - line_width / 2.0
                 y = first_y + row_index * row_step
                 for item, word_width in row_items:
+                    item["layout_rows"] = len(rows)
                     item["x"] = cursor + word_width / 2.0
                     item["y"] = min(0.94, y)
                     item["visible_until"] = max(float(item.get("visible_until", item["end"])),
@@ -275,6 +276,10 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
         ratio = max(0.0, min(1.0, (t - start) / max(0.03, end - start)))
         count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
         text = text[:count]
+    layout_rows = max(1, int(item.get("layout_rows", 1)))
+    if layout_rows > 1:
+        row_step = min(0.085, 0.80 / max(1, layout_rows - 1))
+        font_size = min(font_size, max(10, int(canvas_size[1] * row_step * 0.72)))
     f = _font(font, font_size)
     safe_width = max(20, canvas_size[0] - 2 * max(8, canvas_size[0] // 30))
     if item.get("mode") == "Фраза (от 3 слов)":
