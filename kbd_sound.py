@@ -29,7 +29,7 @@ SOUND_FILES = [
     "02_cherry_mx_red.wav",
     "03_ibm_m2.ogg",
     "04_ibm_model_m.ogg",
-    "05_computer_keyboard.ogg",
+    "05_macintosh_se30.ogg",
     "06_laptop_keyboard.ogg",
     "07_typing_fast.ogg",
     "08_typing_medium.ogg",
