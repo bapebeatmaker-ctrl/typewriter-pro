@@ -136,8 +136,8 @@ def render_font_badge(font_info, width=250, height=34):
         # FreeType renderer ("invalid reference"). Retry with a known system
         # font, not the failing face.
         fallback_paths = [
-            os.path.join(os.environ.get("WINDIR", "C:\\\\Windows"), "Fonts", "arial.ttf"),
-            os.path.join(os.environ.get("WINDIR", "C:\\\\Windows"), "Fonts", "segoeui.ttf"),
+            os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arial.ttf"),
+            os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "segoeui.ttf"),
         ]
         rendered = False
         for fallback_path in fallback_paths:
