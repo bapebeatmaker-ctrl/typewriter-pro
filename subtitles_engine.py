@@ -256,7 +256,7 @@ def wrap_text_to_width(text, font, max_width, draw):
                 current = candidate
         if current:
             lines.append(current)
-    return "\\n".join(lines) if lines else str(text)
+    return "\n".join(lines) if lines else str(text)
 
 
 def _font(path, size):
