@@ -37,7 +37,7 @@ def build_typing_timeline(text, speed_pct, humanize=True):
     if not text:
         return [], 0.0
     base_delay = 0.24 - (speed_pct / 100.0) * 0.215
-    rng = random.Random(101)
+    rng = random.Random()
     events = []
     t = 0.15
     for ch in text:
