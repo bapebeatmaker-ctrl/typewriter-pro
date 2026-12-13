@@ -122,11 +122,44 @@ def scan_bilingual_fonts():
     return sorted(unique.values(), key=lambda item: item["name"].casefold())
 
 def render_font_badge(font_info, width=250, height=34):
+    """Render a font preview safely; a damaged font must never stop the picker."""
     im = Image.new("RGBA", (width, height), (32, 35, 42, 255))
     draw = ImageDraw.Draw(im)
+    label = str(font_info.get("name", "Unknown font"))[:24]
     try:
-        f = ImageFont.truetype(font_info["path"], 17, index=font_info.get("index", 0))
+        preview_font = ImageFont.truetype(
+            font_info["path"], 17, index=font_info.get("index", 0)
+        )
+        draw.text((10, 6), label, font=preview_font, fill=(240, 244, 248, 255))
     except Exception:
-        f = ImageFont.load_default()
-    draw.text((10, 6), font_info["name"][:24], font=f, fill=(240, 244, 248, 255))
+        # Some Windows fonts can be opened but fail later inside Pillow's
+        # FreeType renderer ("invalid reference"). Retry with a known system
+        # font, not the failing face.
+        fallback_paths = [
+            os.path.join(os.environ.get("WINDIR", "C:\\\\Windows"), "Fonts", "arial.ttf"),
+            os.path.join(os.environ.get("WINDIR", "C:\\\\Windows"), "Fonts", "segoeui.ttf"),
+        ]
+        rendered = False
+        for fallback_path in fallback_paths:
+            try:
+                if not os.path.isfile(fallback_path):
+                    continue
+                fallback_font = ImageFont.truetype(fallback_path, 15)
+                draw.text((10, 7), label, font=fallback_font,
+                          fill=(240, 244, 248, 255))
+                rendered = True
+                break
+            except Exception:
+                continue
+        if not rendered:
+            # Pillow's built-in font is the final safety net. Restrict its
+            # text to printable ASCII so unsupported glyphs cannot crash it.
+            safe_label = label.encode("ascii", "replace").decode("ascii")
+            try:
+                draw.text((10, 7), safe_label, font=ImageFont.load_default(),
+                          fill=(240, 244, 248, 255))
+            except Exception:
+                draw.text((10, 7), "Font preview unavailable",
+                          font=ImageFont.load_default(),
+                          fill=(240, 244, 248, 255))
     return ImageTk.PhotoImage(im)
