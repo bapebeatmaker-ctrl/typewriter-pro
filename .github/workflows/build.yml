@@ -133,6 +133,25 @@ jobs:
               print(f"Restored {filename}: {digest}")
           '@ | python -
 
+      - name: Refresh Macintosh SE/30 recording
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path bundled_sounds | Out-Null
+          $dest = "bundled_sounds/05_macintosh_se30.ogg"
+          $url = "https://commons.wikimedia.org/wiki/Special:Redirect/file/WWS_MacintoshSE30typing.ogg"
+          $ok = $false
+          for ($attempt = 1; $attempt -le 3 -and -not $ok; $attempt++) {
+            try {
+              Invoke-WebRequest -Uri $url -OutFile $dest -Headers @{ "User-Agent" = "TYPEWRITER-PRO/1.0 (keyboard sound asset)" }
+              if ((Get-Item $dest).Length -lt 1000) { throw "Downloaded Macintosh recording is too small." }
+              $ok = $true
+            } catch {
+              if (Test-Path $dest) { Remove-Item $dest -Force }
+              if ($attempt -lt 3) { Start-Sleep -Seconds (10 * $attempt) }
+              else { Write-Warning "Macintosh SE/30 recording unavailable; the app will use the verified fifth-sound fallback." }
+            }
+          }
+
       - name: Install dependencies
         run: pip install numpy pillow soundfile sounddevice imageio-ffmpeg tkinterdnd2 faster-whisper deep-translator pyinstaller
       - name: Check Python syntax
