@@ -89,14 +89,21 @@ class TypewriterProApp:
         self.canvas.bind("<Key>", self._on_key_type)
         self.canvas.bind("<Control-v>", self._paste_from_clipboard)
         self.canvas.bind("<Control-V>", self._paste_from_clipboard)
-        for key, handler in (("c", self._copy_selection), ("x", self._cut_selection), ("a", self._select_all), ("z", self._undo), ("y", self._redo)):
-            self.canvas.bind(f"<Control-{key}>", handler)
-            self.canvas.bind(f"<Control-{key.upper()}>", handler)
-        self.canvas.bind("<Control-Shift-z>", self._redo)
-        self.canvas.bind("<Control-Shift-Z>", self._redo)
-        self.canvas.bind("<Control-Insert>", self._copy_selection)
-        self.canvas.bind("<Shift-Insert>", self._paste_from_clipboard)
-        self.canvas.bind("<Shift-Delete>", self._cut_selection)
+        editor_shortcuts = {
+            "<Control-v>": self._paste_from_clipboard, "<Control-V>": self._paste_from_clipboard,
+            "<Control-c>": self._copy_selection, "<Control-C>": self._copy_selection,
+            "<Control-x>": self._cut_selection, "<Control-X>": self._cut_selection,
+            "<Control-a>": self._select_all, "<Control-A>": self._select_all,
+            "<Control-z>": self._undo, "<Control-Z>": self._undo,
+            "<Control-y>": self._redo, "<Control-Y>": self._redo,
+            "<Control-Shift-z>": self._redo, "<Control-Shift-Z>": self._redo,
+            "<Control-Insert>": self._copy_selection,
+            "<Shift-Insert>": self._paste_from_clipboard,
+            "<Shift-Delete>": self._cut_selection,
+        }
+        for sequence, handler in editor_shortcuts.items():
+            self.canvas.bind(sequence, handler)
+            self.root.bind_all(sequence, handler)
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
