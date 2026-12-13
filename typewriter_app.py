@@ -41,6 +41,7 @@ class TypewriterProApp:
         self.custom_wav, self.playing = None, False
         self.custom_sound_active = False
         self.selected_sound_profile = SOUND_PROFILES[0]
+        self._sound_keyboard_navigation = False
         self.subtitle_window = None
         self.subtitle_mode = False
         self.subtitle_path = None
@@ -800,10 +801,18 @@ class TypewriterProApp:
     def _hex_color(self, rgb):
         return "#%02x%02x%02x" % tuple(rgb)
 
+    def _begin_sound_navigation(self, event=None):
+        self._sound_keyboard_navigation = True
+
+    def _begin_sound_mouse(self, event=None):
+        self._sound_keyboard_navigation = False
+
     def _on_snd_change(self, e=None):
-        self._commit_snd_selection()
+        if not self._sound_keyboard_navigation:
+            self._commit_snd_selection()
 
     def _commit_snd_selection(self, event=None):
+        self._sound_keyboard_navigation = False
         self.selected_sound_profile = self.rp.snd_var.get()
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
