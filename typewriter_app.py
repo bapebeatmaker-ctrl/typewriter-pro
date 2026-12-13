@@ -17,7 +17,7 @@ from font_engine import scan_bilingual_fonts
 from font_picker import VisualFontPicker
 from type_render import BADGE_STYLES, build_typing_timeline, render_frame_2x, export_transparent_video
 from ui_panels import RightControlPanel
-from subtitles_engine import transcribe_media, make_items, probe_media, load_video_preview, export_subtitles, wrap_text_to_width
+from subtitles_engine import transcribe_media, make_items, probe_media, load_video_preview, export_subtitles, wrap_text_to_width, layout_word_items
 
 class TypewriterProApp:
     def __init__(self, root):
@@ -260,8 +260,10 @@ class TypewriterProApp:
         self.media_canvas_rect = (x0, y0, pw, ph)
         draw = ImageDraw.Draw(image, "RGBA")
         preview_scale = pw / max(1, selected_size[0])
+        base_font_size = int(28 + self.rp.f_size.get() * 1.02)
+        layout_word_items(self.subtitle_items, self.cur_font["path"], base_font_size, selected_size)
         try:
-            font_size = max(10, int((28 + self.rp.f_size.get() * 1.02) * preview_scale))
+            font_size = max(10, int(base_font_size * preview_scale))
             active_rows = max((int(item.get("layout_rows", 1)) for item in self.subtitle_items
                 if float(item.get("start", 0.0)) <= current_time <=
                    max(float(item.get("end", 0.0)), float(item.get("visible_until", 0.0)))), default=1)
@@ -653,10 +655,11 @@ class TypewriterProApp:
                  "text_color": self.text_col, "badge_color": self.badge_col,
                  "badge_alpha": int(self.rp.b_alpha.get()), "stroke": int(round(self.rp.stroke_w.get() * 0.08))}
         items = [dict(item) for item in self.subtitle_items]
+        output_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
+        layout_word_items(items, self.cur_font["path"], style["font_size"], output_size)
         for item in items:
             item["x"] = max(0.03, min(0.97, float(item.get("x", 0.5)) + self.subtitle_offset[0]))
             item["y"] = max(0.03, min(0.97, float(item.get("y", 0.82)) + self.subtitle_offset[1]))
-        output_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
         keyboard_audio = None
         if not self.rp.subtitle_mute_var.get():
             events = []
