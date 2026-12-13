@@ -56,9 +56,45 @@ class VisualFontPicker(tk.Frame):
         self.badges.clear()
         cat = self.cat_var.get()
         items = self.all_fonts if cat in (FONT_CATS[0], RANSOM_LABEL) else [f for f in self.all_fonts if f["cat"] == cat]
-        for f_info in items:
+        self.font_items = list(items)
+        self.font_buttons = []
+        self.selected_index = 0
+        for index, f_info in enumerate(self.font_items):
             img = render_font_badge(f_info, width=255, height=34)
             self.badges.append(img)
             btn = tk.Button(self.inner, image=img, bg="#20232a", activebackground="#3b82f6",
-                            relief="flat", bd=0, cursor="hand2", command=lambda fi=f_info: self.on_select(fi))
+                            relief="flat", bd=0, cursor="hand2",
+                            command=lambda i=index: self._choose_index(i))
             btn.pack(fill="x", pady=1)
+            btn.bind("<Up>", self._key_up)
+            btn.bind("<Down>", self._key_down)
+            btn.bind("<Right>", self._to_editor)
+            self.font_buttons.append(btn)
+        if self.font_buttons:
+            self.font_buttons[0].configure(highlightthickness=1, highlightbackground="#38bdf8")
+    
+    def _choose_index(self, index):
+        if not self.font_buttons:
+            return
+        index = max(0, min(len(self.font_buttons) - 1, index))
+        self.selected_index = index
+        for i, button in enumerate(self.font_buttons):
+            button.configure(highlightthickness=1 if i == index else 0,
+                             highlightbackground="#38bdf8")
+        self.on_select(self.font_items[index])
+        self.font_buttons[index].focus_set()
+        self.canvas.yview_moveto(max(0, index / max(1, len(self.font_buttons))))
+
+    def _key_up(self, event=None):
+        self._choose_index(self.selected_index - 1)
+        return "break"
+
+    def _key_down(self, event=None):
+        self._choose_index(self.selected_index + 1)
+        return "break"
+
+    def _to_editor(self, event=None):
+        app = getattr(self.winfo_toplevel(), "app_ref", None)
+        if app is not None:
+            app.canvas.focus_set()
+        return "break"
