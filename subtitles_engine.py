@@ -244,48 +244,75 @@ def make_items(data, mode):
     return items
 
 def layout_word_items(items, font_path, font_size, canvas_size):
-    """Reflow timed words using actual font metrics, so boxes never rely on guesses."""
+    """Arrange words by timed segment and place simultaneous segments on separate lanes."""
     try:
         font = ImageFont.truetype(font_path, max(10, int(font_size)))
     except Exception:
         font = ImageFont.load_default()
     probe = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
     canvas_w, canvas_h = canvas_size
-    # Place words from every detected speaker/segment in one shared timeline.
-    # Grouping by segment put simultaneous speech at identical coordinates.
-    group = [item for item in items
-             if item.get("mode") in ("Буквы по времени", "Каждое слово сразу")]
-    group.sort(key=lambda item: (float(item.get("start", 0.0)),
-                                 float(item.get("end", 0.0)),
-                                 int(item.get("segment", 0))))
-    rows, row, used = [], [], 0.0
-    gap = 0.035
-    max_width = 0.88
-    for item in group:
-        word = str(item.get("text", ""))
-        measured = probe.textlength(word, font=font) / max(1, canvas_w)
-        word_width = min(0.78, max(0.045, measured + 0.018))
-        needed = word_width if not row else word_width + gap
-        if row and used + needed > max_width:
-            rows.append(row)
-            row, used, needed = [], 0.0, word_width
-        row.append((item, word_width))
-        used += needed
-    if row:
-        rows.append(row)
-    row_step = min(0.105, 0.82 / max(1, len(rows) - 1))
-    first_y = 0.5 - (len(rows) - 1) * row_step / 2.0
-    for row_index, row_items in enumerate(rows):
-        line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
-        cursor = 0.5 - line_width / 2.0
-        y = first_y + row_index * row_step
-        for item, word_width in row_items:
-            item["x"] = cursor + word_width / 2.0
-            item["y"] = y
-            item["layout_rows"] = len(rows)
-            cursor += word_width + gap
-    return items
+    groups = {}
+    for item in items:
+        if item.get("mode") in ("Буквы по времени", "Каждое слово сразу"):
+            groups.setdefault(item.get("segment", 0), []).append(item)
 
+    prepared = []
+    for segment_id, group in groups.items():
+        group.sort(key=lambda item: (float(item.get("start", 0.0)),
+                                     float(item.get("end", 0.0))))
+        rows, row, used = [], [], 0.0
+        gap, max_width = 0.035, 0.88
+        for item in group:
+            word = str(item.get("text", ""))
+            measured = probe.textlength(word, font=font) / max(1, canvas_w)
+            word_width = min(0.78, max(0.045, measured + 0.018))
+            needed = word_width if not row else word_width + gap
+            if row and used + needed > max_width:
+                rows.append(row)
+                row, used, needed = [], 0.0, word_width
+            row.append((item, word_width))
+            used += needed
+        if row:
+            rows.append(row)
+        seg_start = min(float(item.get("start", 0.0)) for item in group)
+        seg_end = max(float(item.get("end", item.get("start", 0.0))) for item in group)
+        prepared.append({"start": seg_start, "end": seg_end, "rows": rows})
+
+    # Greedy interval coloring: overlapping speech segments cannot share a lane.
+    lanes = []
+    for segment in sorted(prepared, key=lambda g: (g["start"], g["end"])):
+        lane_index = next((i for i, lane in enumerate(lanes)
+                           if lane["available_at"] <= segment["start"]), None)
+        if lane_index is None:
+            lane_index = len(lanes)
+            lanes.append({"available_at": float("-inf"), "segments": []})
+        lanes[lane_index]["available_at"] = segment["end"]
+        lanes[lane_index]["segments"].append(segment)
+        segment["lane"] = lane_index
+
+    lane_heights = [max((len(seg["rows"]) for seg in lane["segments"]), default=1)
+                    for lane in lanes]
+    total_rows = max(1, sum(lane_heights))
+    row_step = min(0.105, 0.82 / max(1, total_rows - 1))
+    first_y = 0.5 - (total_rows - 1) * row_step / 2.0
+    lane_offsets = []
+    offset = 0
+    for height in lane_heights:
+        lane_offsets.append(offset)
+        offset += height
+
+    for segment in prepared:
+        lane_offset = lane_offsets[segment["lane"]]
+        for row_index, row_items in enumerate(segment["rows"]):
+            line_width = sum(width for _, width in row_items) + 0.035 * max(0, len(row_items) - 1)
+            cursor = 0.5 - line_width / 2.0
+            y = first_y + (lane_offset + row_index) * row_step
+            for item, word_width in row_items:
+                item["x"] = cursor + word_width / 2.0
+                item["y"] = y
+                item["layout_rows"] = total_rows
+                cursor += word_width + 0.035
+    return items
 
 def wrap_text_to_width(text, font, max_width, draw):
     """Wrap phrase subtitles by measured font width, preserving real spaces."""
