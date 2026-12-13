@@ -955,7 +955,7 @@ class TypewriterProApp:
 
     def _get_cfg(self):
         w, h = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
-        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": int(28 + self.rp.f_size.get() * 1.02), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": round(self.rp.stroke_w.get() * 0.08, 2), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": len(SOUND_PROFILES) if self.custom_sound_active and self.custom_wav else SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
+        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": int(28 + self.rp.f_size.get() * 1.02), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": int(round(self.rp.stroke_w.get() * 0.08)), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": len(SOUND_PROFILES) if self.custom_sound_active and self.custom_wav else SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
 
     def _update_preview(self, vis_txt=None, c_pos=None, cursor=True):
         if self.subtitle_mode:
