@@ -11,13 +11,11 @@ class VisualFontPicker(tk.Frame):
         self.all_fonts = fonts_list
         self.on_select = on_select
         self.badges = []
-
         cats = [FONT_CATS[0], RANSOM_LABEL] + FONT_CATS[1:]
         self.cat_var = tk.StringVar(value=cats[0])
         cb = ttk.Combobox(self, textvariable=self.cat_var, values=cats, state="readonly")
         cb.pack(fill="x", padx=6, pady=(6, 4))
         cb.bind("<<ComboboxSelected>>", self._on_cat_change)
-
         wrap = tk.Frame(self, bg="#1c1f26")
         wrap.pack(fill="both", expand=True, padx=6, pady=4)
         self.canvas = tk.Canvas(wrap, bg="#14171d", highlightthickness=0)
@@ -46,7 +44,6 @@ class VisualFontPicker(tk.Frame):
         if cat == RANSOM_LABEL and app is not None:
             app.ransom_seed = random.randint(1, 9999999)
             app.rp.badge_var.set("Вырезки из газет (Ransom Note)")
-            app.rp.snd_var.set("Газета: Хруст и отрыв")
             app._update_preview()
         self.refresh()
 
@@ -77,7 +74,7 @@ class VisualFontPicker(tk.Frame):
             self.font_buttons.append(btn)
         if self.font_buttons:
             self._show_selected_font()
-    
+
     def _choose_index(self, index):
         if not self.font_buttons:
             return
@@ -87,20 +84,23 @@ class VisualFontPicker(tk.Frame):
         self.on_select(self.font_items[index])
         self.font_buttons[index].focus_set()
         self.update_idletasks()
-        self.canvas.yview_moveto(
-            max(0.0, min(1.0, self.font_buttons[index].winfo_y() /
-                         max(1, self.inner.winfo_height())))
-        )
+        btn = self.font_buttons[index]
+        y = btn.winfo_y()
+        h = btn.winfo_height()
+        inner_h = max(1, self.inner.winfo_height())
+        canvas_h = max(1, self.canvas.winfo_height())
+        top = self.canvas.canvasy(0)
+        if y < top:
+            self.canvas.yview_moveto(max(0.0, y / inner_h))
+        elif y + h > top + canvas_h:
+            self.canvas.yview_moveto(min(1.0, (y + h - canvas_h) / inner_h))
 
     def _show_selected_font(self):
         for i, button in enumerate(self.font_buttons):
             selected = i == self.selected_index
-            button.configure(
-                highlightthickness=2 if selected else 0,
-                highlightbackground="#38bdf8",
-                highlightcolor="#38bdf8",
-                bg="#26384d" if selected else "#20232a"
-            )
+            button.configure(highlightthickness=2 if selected else 0,
+                             highlightbackground="#38bdf8", highlightcolor="#38bdf8",
+                             bg="#26384d" if selected else "#20232a")
 
     def _key_up(self, event=None):
         self._choose_index(self.selected_index - 1)
