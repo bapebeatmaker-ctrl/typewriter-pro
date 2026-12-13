@@ -378,7 +378,7 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
             bb = draw.textbbox((0, 0), char, font=letter_font)
             cw = max(font_size, bb[2] - bb[0] + font_size // 3)
             ch = max(font_size + 4, bb[3] - bb[1] + font_size // 4)
-            tile = Image.new("RGBA", (cw, ch), (*bg, 255))
+            tile = Image.new("RGBA", (cw, ch), (*bg, max(0, min(255, int(255 * badge_alpha / 100)))) )
             td = ImageDraw.Draw(tile)
             td.text(((cw - (bb[2]-bb[0]))//2 - bb[0], (ch-(bb[3]-bb[1]))//2 - bb[1]),
                     char, font=letter_font, fill=(*fg, 255))
