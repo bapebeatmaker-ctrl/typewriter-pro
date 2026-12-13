@@ -6,22 +6,23 @@ from kbd_sound import SOUND_PROFILES
 from type_render import BADGE_STYLES
 
 class RotaryDial(tk.Canvas):
-    """Fast vertical fader: drag up/down, never rotate."""
+    """Compact skateboard-wheel dial with vertical drag and mouse-wheel control."""
     def __init__(self, parent, label, initial=50, command=None):
-        super().__init__(parent, width=132, height=94, bg="#1c1f26",
+        super().__init__(parent, width=126, height=76, bg="#1c1f26",
                          highlightthickness=0, cursor="sb_v_double_arrow")
         self.label = label
         self.value = max(0, min(100, int(initial)))
         self.command = command
         self._drag_y = None
         self._drag_value = self.value
+        self._angle = -135.0 + self.value * 2.7
         self._draw()
         self.bind("<Button-1>", self._press)
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<MouseWheel>", self._wheel)
-        self.bind("<Button-4>", lambda e: self.set(self.value + 5))
-        self.bind("<Button-5>", lambda e: self.set(self.value - 5))
+        self.bind("<Button-4>", lambda e: self.set(self.value + 2))
+        self.bind("<Button-5>", lambda e: self.set(self.value - 2))
 
     def get(self):
         return self.value
@@ -29,47 +30,52 @@ class RotaryDial(tk.Canvas):
     def set(self, value):
         new_value = max(0, min(100, int(round(float(value)))))
         if new_value == self.value:
-            self._draw()
             return
         self.value = new_value
+        self._angle = -135.0 + self.value * 2.7
         self._draw()
         if self.command:
             self.command(str(self.value))
 
     def _draw(self):
         self.delete("all")
-        x, top, bottom = 17, 12, 82
-        y = bottom - (bottom - top) * self.value / 100.0
-        self.create_line(x, top, x, bottom, fill="#64748b", width=5, capstyle="round")
-        self.create_line(x, y, x, bottom, fill="#38bdf8", width=5, capstyle="round")
-        self.create_oval(x-8, y-6, x+8, y+6, fill="#f8fafc",
-                         outline="#38bdf8", width=2)
-        self.create_text(39, 27, text=self.label, fill="#e2e8f0",
+        self.create_text(8, 11, text=self.label, fill="#cbd5e1",
                          font=("Arial", 8, "bold"), anchor="w")
-        self.create_text(39, 48, text=f"{self.value}%", fill="#ffffff",
-                         font=("Arial", 13, "bold"), anchor="w")
-        self.create_text(39, 68, text="↑ ВВЕРХ   ↓ ВНИЗ", fill="#38bdf8",
-                         font=("Arial", 7, "bold"), anchor="w")
+        cx, cy, r = 43, 46, 25
+        self.create_oval(cx-r, cy-r, cx+r, cy+r,
+                         fill="#080a0d", outline="#64748b", width=2)
+        self.create_oval(cx-r+4, cy-r+4, cx+r-4, cy+r-4,
+                         fill="#303944", outline="#94a3b8", width=1)
+        self.create_oval(cx-14, cy-14, cx+14, cy+14,
+                         fill="#111827", outline="#38bdf8", width=2)
+        a = math.radians(self._angle)
+        px, py = cx + math.cos(a)*10, cy + math.sin(a)*10
+        self.create_line(cx, cy, px, py, fill="#f8fafc", width=3, capstyle="round")
+        self.create_oval(cx-3, cy-3, cx+3, cy+3, fill="#38bdf8", outline="")
+        for deg in range(0, 360, 45):
+            a = math.radians(deg)
+            x1, y1 = cx + math.cos(a)*20, cy + math.sin(a)*20
+            x2, y2 = cx + math.cos(a)*23, cy + math.sin(a)*23
+            self.create_line(x1, y1, x2, y2, fill="#cbd5e1", width=2)
+        self.create_text(88, 42, text=str(self.value) + "%", fill="#ffffff",
+                         font=("Arial", 13, "bold"), anchor="center")
+        self.create_text(88, 58, text="↑ / ↓", fill="#38bdf8",
+                         font=("Arial", 7, "bold"), anchor="center")
 
     def _press(self, event):
         self._drag_y = event.y_root
-        # Clicking anywhere on the track immediately moves the handle.
-        self.set(round((82 - max(12, min(82, event.y))) * 100 / 70))
         self._drag_value = self.value
 
     def _drag(self, event):
         if self._drag_y is None:
             return
-        delta = self._drag_y - event.y_root
-        # 0.6 px per percentage point: the full range is reachable in one short drag.
-        self.set(self._drag_value + delta / 0.6)
+        self.set(self._drag_value + (self._drag_y - event.y_root) * 1.5)
 
     def _release(self, event):
         self._drag_y = None
 
     def _wheel(self, event):
-        step = 5 if event.delta > 0 else -5
-        self.set(self.value + step)
+        self.set(self.value + (2 if event.delta > 0 else -2))
         return "break"
 
 
@@ -77,6 +83,10 @@ class RightControlPanel(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg="#1c1f26")
         self.app = app
+
+    def _on_panel_wheel(self, event):
+        self.panel_canvas.yview_scroll(int(-event.delta / 120), "units")
+        return "break"
         # Scrollable panel keeps every control reachable on the fixed-size window.
         shell = tk.Frame(self, bg="#1c1f26")
         shell.pack(fill="both", expand=True)
@@ -91,8 +101,7 @@ class RightControlPanel(tk.Frame):
             scrollregion=self.panel_canvas.bbox("all")))
         self.panel_canvas.bind("<Configure>", lambda e: self.panel_canvas.itemconfigure(
             self.panel_window, width=e.width))
-        self.panel_canvas.bind_all("<MouseWheel>", lambda e: self.panel_canvas.yview_scroll(
-            int(-e.delta / 120), "units") if self.winfo_exists() else None)
+        self.panel_canvas.bind("<MouseWheel>", self._on_panel_wheel)
         self.ratios = {"9:16 (Shorts 1080x1920)": (1080, 1920), "16:9 (FullHD 1920x1080)": (1920, 1080), "1:1 (Квадрат 1080x1080)": (1080, 1080)}
 
         def lbl(t):
