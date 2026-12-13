@@ -39,28 +39,24 @@ class RotaryDial(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        self.create_text(8, 11, text=self.label, fill="#cbd5e1",
+        self.create_text(8, 10, text=self.label, fill="#cbd5e1",
                          font=("Arial", 8, "bold"), anchor="w")
-        cx, cy, r = 43, 46, 25
-        self.create_oval(cx-r, cy-r, cx+r, cy+r,
+        # A compact skateboard wheel: rubber tyre, sidewall, bearing and hub.
+        cx, cy, radius = 63, 45, 26
+        self.create_oval(cx-radius, cy-radius, cx+radius, cy+radius,
                          fill="#080a0d", outline="#64748b", width=2)
-        self.create_oval(cx-r+4, cy-r+4, cx+r-4, cy+r-4,
+        self.create_oval(cx-radius+4, cy-radius+4, cx+radius-4, cy+radius-4,
                          fill="#303944", outline="#94a3b8", width=1)
-        self.create_oval(cx-14, cy-14, cx+14, cy+14,
+        self.create_oval(cx-18, cy-18, cx+18, cy+18,
                          fill="#111827", outline="#38bdf8", width=2)
-        a = math.radians(self._angle)
-        px, py = cx + math.cos(a)*10, cy + math.sin(a)*10
-        self.create_line(cx, cy, px, py, fill="#f8fafc", width=3, capstyle="round")
-        self.create_oval(cx-3, cy-3, cx+3, cy+3, fill="#38bdf8", outline="")
-        for deg in range(0, 360, 45):
-            a = math.radians(deg)
-            x1, y1 = cx + math.cos(a)*20, cy + math.sin(a)*20
-            x2, y2 = cx + math.cos(a)*23, cy + math.sin(a)*23
-            self.create_line(x1, y1, x2, y2, fill="#cbd5e1", width=2)
-        self.create_text(88, 42, text=str(self.value) + "%", fill="#ffffff",
-                         font=("Arial", 13, "bold"), anchor="center")
-        self.create_text(88, 58, text="↑ / ↓", fill="#38bdf8",
-                         font=("Arial", 7, "bold"), anchor="center")
+        # The small marker turns around the wheel as its value changes.
+        angle = math.radians(self._angle)
+        mx = cx + math.cos(angle) * 22
+        my = cy + math.sin(angle) * 22
+        self.create_oval(mx-3, my-3, mx+3, my+3,
+                         fill="#38bdf8", outline="#e2e8f0", width=1)
+        self.create_text(cx, cy, text=str(self.value) + "%",
+                         fill="#ffffff", font=("Arial", 9, "bold"), anchor="center")
 
     def _press(self, event):
         self._drag_y = event.y_root
