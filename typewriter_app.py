@@ -247,13 +247,13 @@ class TypewriterProApp:
         draw = ImageDraw.Draw(image, "RGBA")
         preview_scale = pw / max(1, selected_size[0])
         try:
-            font_size = max(10, int(self.rp.f_size.get() * preview_scale))
+            font_size = max(10, int((28 + self.rp.f_size.get() * 1.02) * preview_scale))
             font = ImageFont.truetype(self.cur_font["path"], font_size)
         except Exception:
             font = ImageFont.load_default()
         text_color = (*self.text_col, 255)
         badge_alpha = int(255 * self.rp.b_alpha.get() / 100)
-        stroke = max(0, int(self.rp.stroke_w.get() * pw / max(1, selected_size[0])))
+        stroke = max(0, int((self.rp.stroke_w.get() * 0.08) * pw / max(1, selected_size[0])))
         badge_enabled = self.rp.badge_var.get() != "Без плашки (Прозрачный фон)"
         self.media_item_boxes = []
         for index, item in enumerate(self.subtitle_items):
@@ -409,6 +409,28 @@ class TypewriterProApp:
         safe_left, safe_right = x0 + pw*0.05, x0 + pw*0.95
         safe_top, safe_bottom = y0 + ph*0.05, y0 + ph*0.95
         threshold = 11
+        x_candidates = [(center_x, x0 + pw/2), (left, safe_left), (right, safe_right)]
+        y_candidates = [(center_y, y0 + ph/2), (top, safe_top), (bottom, safe_bottom)]
+        # First clamp the entire block to the safe frame area.
+        clamp_x = 0.0
+        clamp_y = 0.0
+        if left < safe_left:
+            clamp_x = safe_left - left
+        elif right > safe_right:
+            clamp_x = safe_right - right
+        if top < safe_top:
+            clamp_y = safe_top - top
+        elif bottom > safe_bottom:
+            clamp_y = safe_bottom - bottom
+        if clamp_x or clamp_y:
+            self.subtitle_offset[0] += clamp_x / max(1, pw)
+            self.subtitle_offset[1] += clamp_y / max(1, ph)
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
+            boxes = [entry[1] for entry in self.media_item_boxes]
+            left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+            right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
+            center_x, center_y = (left + right) / 2, (top + bottom) / 2
         x_candidates = [(center_x, x0 + pw/2), (left, safe_left), (right, safe_right)]
         y_candidates = [(center_y, y0 + ph/2), (top, safe_top), (bottom, safe_bottom)]
         best_x = min(x_candidates, key=lambda pair: abs(pair[0]-pair[1]))
