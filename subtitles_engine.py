@@ -187,7 +187,7 @@ def make_items(data, mode):
             max_line_width, gap = 0.82, 0.035
             for item in group:
                 # Conservative width estimate reserves room for real font metrics.
-                word_width = min(0.72, max(0.085, len(str(item["text"])) * 0.022 + 0.045))
+                word_width = min(0.76, max(0.09, len(str(item["text"])) * 0.028 + 0.055))
                 needed = word_width if not row else word_width + gap
                 if row and used + needed > max_line_width:
                     rows.append(row)
@@ -197,8 +197,8 @@ def make_items(data, mode):
             if row:
                 rows.append(row)
             # Center the block while keeping a fixed line height.
-            row_step = 0.085
-            first_y = max(0.08, min(0.82, 0.5 - (len(rows) - 1) * row_step / 2.0))
+            row_step = min(0.085, 0.80 / max(1, len(rows) - 1))
+            first_y = 0.5 - (len(rows) - 1) * row_step / 2.0
             for row_index, row_items in enumerate(rows):
                 line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
                 cursor = 0.5 - line_width / 2.0
