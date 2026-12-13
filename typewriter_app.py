@@ -31,6 +31,10 @@ class TypewriterProApp:
         self.cur_font = self.fonts[0]
         self.text_str = ""
         self.cursor_idx = 0
+        self.selection_anchor = None
+        self.undo_stack = []
+        self.redo_stack = []
+        self.text_selecting = False
         self.ransom_seed = random.randint(1, 9999999)
         self.text_col, self.badge_col = (255, 255, 255), (220, 38, 38)
         self.custom_wav, self.playing = None, False
@@ -78,6 +82,9 @@ class TypewriterProApp:
         self.canvas.bind("<Key>", self._on_key_type)
         self.canvas.bind("<Control-v>", self._paste_from_clipboard)
         self.canvas.bind("<Control-V>", self._paste_from_clipboard)
+        for key, handler in (("c", self._copy_selection), ("x", self._cut_selection), ("a", self._select_all), ("z", self._undo), ("y", self._redo)):
+            self.canvas.bind(f"<Control-{key}>", handler)
+            self.canvas.bind(f"<Control-{key.upper()}>", handler)
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
@@ -195,6 +202,14 @@ class TypewriterProApp:
         self.status.configure(text=f"Готово: {len(items)} объектов · {self.media_duration:.1f} сек. Нажми PLAY")
         self._update_preview()
 
+    def _on_subtitle_mode_change(self, event=None):
+        if self.subtitle_mode and self.subtitle_data is not None:
+            self.subtitle_items = make_items(self.subtitle_data, self.rp.subtitle_mode_var.get())
+            self.media_position = 0.0
+            self.media_current_frame = self.media_preview_source
+            self._render_subtitle_frame(self.media_current_frame, self.media_position)
+            self.status.configure(text=f"Режим субтитров: {self.rp.subtitle_mode_var.get()}")
+
     def _subtitle_media_error(self, load_token, message):
         if load_token != self.media_load_token:
             return
@@ -283,6 +298,8 @@ class TypewriterProApp:
     def _media_drag_start(self, event):
         if not self.subtitle_mode:
             self.canvas.focus_set()
+            self.text_selecting = True
+            self.selection_anchor = self.cursor_idx
             return
         self.media_drag_index = None
         for index, bounds in reversed(self.media_item_boxes):
@@ -291,7 +308,11 @@ class TypewriterProApp:
                 break
 
     def _media_drag_move(self, event):
-        if not self.subtitle_mode or self.media_drag_index is None:
+        if not self.subtitle_mode:
+            if self.text_selecting:
+                self._update_preview()
+            return
+        if self.media_drag_index is None:
             return
         x0, y0, pw, ph = self.media_canvas_rect
         item = self.subtitle_items[self.media_drag_index]
@@ -302,6 +323,7 @@ class TypewriterProApp:
 
     def _media_drag_end(self, event):
         self.media_drag_index = None
+        self.text_selecting = False
 
     def _toggle_media_play(self):
         if not self.subtitle_items or self.media_audio is None:
@@ -570,47 +592,141 @@ class TypewriterProApp:
         nr = max(0, min(len(lines) - 1, r + delta))
         self.cursor_idx = sum(len(lines[i]) + 1 for i in range(nr)) + min(len(lines[nr]), c)
 
-    def _on_key_type(self, e):
-        if self.playing or self.subtitle_mode: return
-        ks = e.keysym
-        if ks == "Left": self.cursor_idx = max(0, self.cursor_idx - 1)
-        elif ks == "Right": self.cursor_idx = min(len(self.text_str), self.cursor_idx + 1)
-        elif ks == "Up": self._move_vert(-1)
-        elif ks == "Down": self._move_vert(1)
-        elif ks == "Home": nl = self.text_str.rfind("\n", 0, self.cursor_idx); self.cursor_idx = 0 if nl == -1 else nl + 1
-        elif ks == "End": nl = self.text_str.find("\n", self.cursor_idx); self.cursor_idx = len(self.text_str) if nl == -1 else nl
-        elif ks == "BackSpace" and self.cursor_idx > 0:
-            self.text_str = self.text_str[:self.cursor_idx - 1] + self.text_str[self.cursor_idx:]; self.cursor_idx -= 1
-            if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
-        elif ks == "Delete" and self.cursor_idx < len(self.text_str):
-            self.text_str = self.text_str[:self.cursor_idx] + self.text_str[self.cursor_idx + 1:]
-        elif ks == "Return":
-            self.text_str = self.text_str[:self.cursor_idx] + "\n" + self.text_str[self.cursor_idx:]; self.cursor_idx += 1
-        elif e.char and ord(e.char) >= 32:
-            if not self.text_str: self.ransom_seed = random.randint(1, 9999999)
-            self.text_str = self.text_str[:self.cursor_idx] + e.char + self.text_str[self.cursor_idx:]; self.cursor_idx += 1
-        else: return
+    def _selection_range(self):
+        if self.selection_anchor is None or self.selection_anchor == self.cursor_idx:
+            return None
+        return tuple(sorted((self.selection_anchor, self.cursor_idx)))
+
+    def _record_undo(self):
+        state = (self.text_str, self.cursor_idx, self.selection_anchor)
+        if not self.undo_stack or self.undo_stack[-1] != state:
+            self.undo_stack.append(state)
+            if len(self.undo_stack) > 100:
+                self.undo_stack.pop(0)
+        self.redo_stack.clear()
+
+    def _replace_selection(self, value):
+        self._record_undo()
+        selected = self._selection_range()
+        start, end = selected if selected else (self.cursor_idx, self.cursor_idx)
+        self.text_str = self.text_str[:start] + value + self.text_str[end:]
+        self.cursor_idx = start + len(value)
+        self.selection_anchor = None
+        if not self.text_str:
+            self.ransom_seed = random.randint(1, 9999999)
         self._update_preview()
 
+    def _copy_selection(self, event=None):
+        selected = self._selection_range()
+        if selected and not self.subtitle_mode:
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(self.text_str[selected[0]:selected[1]])
+            except Exception:
+                pass
+        return "break"
+
+    def _cut_selection(self, event=None):
+        if self._selection_range() and not self.subtitle_mode and not self.playing:
+            self._copy_selection()
+            self._replace_selection("")
+        return "break"
+
+    def _select_all(self, event=None):
+        if not self.subtitle_mode and not self.playing and self.text_str:
+            self.selection_anchor = 0
+            self.cursor_idx = len(self.text_str)
+            self._update_preview()
+        return "break"
+
+    def _undo(self, event=None):
+        if self.undo_stack and not self.subtitle_mode and not self.playing:
+            self.redo_stack.append((self.text_str, self.cursor_idx, self.selection_anchor))
+            self.text_str, self.cursor_idx, self.selection_anchor = self.undo_stack.pop()
+            self._update_preview()
+        return "break"
+
+    def _redo(self, event=None):
+        if self.redo_stack and not self.subtitle_mode and not self.playing:
+            self.undo_stack.append((self.text_str, self.cursor_idx, self.selection_anchor))
+            self.text_str, self.cursor_idx, self.selection_anchor = self.redo_stack.pop()
+            self._update_preview()
+        return "break"
+
+    def _on_key_type(self, e):
+        if self.playing or self.subtitle_mode:
+            return
+        ks = e.keysym
+        shift = bool(e.state & 0x0001)
+        selected = self._selection_range()
+        if ks in ("Left", "Right", "Up", "Down", "Home", "End"):
+            if shift and self.selection_anchor is None:
+                self.selection_anchor = self.cursor_idx
+            elif not shift and selected:
+                self.cursor_idx = selected[0] if ks in ("Left", "Home") else selected[1]
+                self.selection_anchor = None
+                if ks in ("Left", "Right"):
+                    self._update_preview()
+                    return "break"
+            if ks == "Left":
+                self.cursor_idx = max(0, self.cursor_idx - 1)
+            elif ks == "Right":
+                self.cursor_idx = min(len(self.text_str), self.cursor_idx + 1)
+            elif ks == "Up":
+                self._move_vert(-1)
+            elif ks == "Down":
+                self._move_vert(1)
+            elif ks == "Home":
+                nl = self.text_str.rfind("\\n", 0, self.cursor_idx)
+                self.cursor_idx = 0 if nl == -1 else nl + 1
+            elif ks == "End":
+                nl = self.text_str.find("\\n", self.cursor_idx)
+                self.cursor_idx = len(self.text_str) if nl == -1 else nl
+            if not shift:
+                self.selection_anchor = None
+            self._update_preview()
+            return "break"
+        if ks == "BackSpace":
+            if selected:
+                self._replace_selection("")
+            elif self.cursor_idx > 0:
+                self.selection_anchor = self.cursor_idx - 1
+                self._replace_selection("")
+            return "break"
+        if ks == "Delete":
+            if selected:
+                self._replace_selection("")
+            elif self.cursor_idx < len(self.text_str):
+                self.selection_anchor = self.cursor_idx + 1
+                self._replace_selection("")
+            return "break"
+        if ks == "Return":
+            self._replace_selection("\\n")
+            return "break"
+        if e.char and ord(e.char) >= 32 and not (e.state & 0x0004):
+            self._replace_selection(e.char)
+            return "break"
+        return
+
     def _paste_from_clipboard(self, event=None):
-        if self.subtitle_mode:
+        if self.subtitle_mode or self.playing:
             return "break"
         try:
             pasted = self.root.clipboard_get()
         except Exception:
             return "break"
         if pasted:
-            self.text_str = self.text_str[:self.cursor_idx] + pasted + self.text_str[self.cursor_idx:]
-            self.cursor_idx += len(pasted)
-            self._update_preview()
+            self._replace_selection(pasted)
         return "break"
 
     def randomize_all(self):
         self.ransom_seed = random.randint(1, 9999999)
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
-        if self.rp.badge_var.get() != "Вырезки из газет (Ransom Note)":
-            self.cur_font = random.choice(self.fonts); self.rp.badge_var.set(random.choice(BADGE_STYLES)); self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
+        self.cur_font = random.choice(self.fonts)
+        self.rp.badge_var.set(random.choice(BADGE_STYLES))
+        self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
+        self.custom_sound_active = False
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
@@ -632,6 +748,32 @@ class TypewriterProApp:
             return
         cfg = self._get_cfg()
         im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, self.cursor_idx if c_pos is None else c_pos, cursor, cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
+        selection = self._selection_range()
+        if selection and self.rp.badge_var.get() != "Вырезки из газет (Ransom Note)":
+            overlay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+            od = ImageDraw.Draw(overlay, "RGBA")
+            try:
+                sfnt = ImageFont.truetype(cfg["font_path"], max(16, cfg["font_size"] * 2))
+            except Exception:
+                sfnt = ImageFont.load_default()
+            lines = self.text_str.split("\\n")
+            heights, widths = [], []
+            for line in lines:
+                bb = od.textbbox((0, 0), line if line else " ", font=sfnt)
+                widths.append(bb[2] - bb[0]); heights.append(int((bb[3] - bb[1]) * 1.28))
+            cy = (cfg["h"] * 2 - sum(heights)) // 2
+            offset = 0
+            for i, line in enumerate(lines):
+                a, b = max(selection[0], offset), min(selection[1], offset + len(line))
+                if b > a:
+                    prefix, chosen = line[:a-offset], line[a-offset:b-offset]
+                    xbase = (cfg["w"] * 2 - widths[i]) // 2
+                    x1 = xbase + od.textlength(prefix, font=sfnt)
+                    x2 = x1 + od.textlength(chosen, font=sfnt)
+                    y1, y2 = cy - int(cfg["font_size"] * .12), cy + heights[i] - int(cfg["font_size"] * .12)
+                    od.rounded_rectangle((int(x1/2), int(y1/2), int(x2/2), int(y2/2)), radius=4, fill=(59,130,246,105))
+                cy += heights[i]; offset += len(line) + 1
+            im = Image.alpha_composite(im, overlay)
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
         self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(Image.new("RGBA", im.size, (26, 30, 38, 255)), im))
         cw = max(1, self.canvas.winfo_width())
