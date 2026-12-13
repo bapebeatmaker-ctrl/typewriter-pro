@@ -92,6 +92,11 @@ class TypewriterProApp:
         for key, handler in (("c", self._copy_selection), ("x", self._cut_selection), ("a", self._select_all), ("z", self._undo), ("y", self._redo)):
             self.canvas.bind(f"<Control-{key}>", handler)
             self.canvas.bind(f"<Control-{key.upper()}>", handler)
+        self.canvas.bind("<Control-Shift-z>", self._redo)
+        self.canvas.bind("<Control-Shift-Z>", self._redo)
+        self.canvas.bind("<Control-Insert>", self._copy_selection)
+        self.canvas.bind("<Shift-Insert>", self._paste_from_clipboard)
+        self.canvas.bind("<Shift-Delete>", self._cut_selection)
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
@@ -813,6 +818,60 @@ class TypewriterProApp:
         ks = e.keysym
         shift = bool(e.state & 0x0001)
         selected = self._selection_range()
+        control = bool(e.state & 0x0004)
+        if control and ks in ("Left", "Right"):
+            if shift and self.selection_anchor is None:
+                self.selection_anchor = self.cursor_idx
+            if ks == "Left":
+                pos = self.cursor_idx
+                while pos > 0 and self.text_str[pos - 1].isspace():
+                    pos -= 1
+                while pos > 0 and not self.text_str[pos - 1].isspace():
+                    pos -= 1
+                self.cursor_idx = pos
+            else:
+                pos = self.cursor_idx
+                while pos < len(self.text_str) and not self.text_str[pos].isspace():
+                    pos += 1
+                while pos < len(self.text_str) and self.text_str[pos].isspace():
+                    pos += 1
+                self.cursor_idx = pos
+            if not shift:
+                self.selection_anchor = None
+            self._update_preview()
+            return "break"
+        if control and ks in ("Home", "End"):
+            if shift and self.selection_anchor is None:
+                self.selection_anchor = self.cursor_idx
+            self.cursor_idx = 0 if ks == "Home" else len(self.text_str)
+            if not shift:
+                self.selection_anchor = None
+            self._update_preview()
+            return "break"
+        if control and ks == "BackSpace":
+            if selected:
+                self._replace_selection("")
+            elif self.cursor_idx > 0:
+                pos = self.cursor_idx
+                while pos > 0 and self.text_str[pos - 1].isspace():
+                    pos -= 1
+                while pos > 0 and not self.text_str[pos - 1].isspace():
+                    pos -= 1
+                self.selection_anchor = pos
+                self._replace_selection("")
+            return "break"
+        if control and ks == "Delete":
+            if selected:
+                self._replace_selection("")
+            elif self.cursor_idx < len(self.text_str):
+                pos = self.cursor_idx
+                while pos < len(self.text_str) and not self.text_str[pos].isspace():
+                    pos += 1
+                while pos < len(self.text_str) and self.text_str[pos].isspace():
+                    pos += 1
+                self.selection_anchor = pos
+                self._replace_selection("")
+            return "break"
         if ks in ("Left", "Right", "Up", "Down", "Home", "End"):
             if shift and self.selection_anchor is None:
                 self.selection_anchor = self.cursor_idx
