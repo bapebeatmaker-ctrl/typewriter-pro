@@ -10,6 +10,7 @@ FONT_CATS = [
     "Царственные и классика",
     "Военные и строгие",
     "Рукописные и почерк",
+    "Газетные и редакционные",
 ]
 
 def _get_bundled_dir():
@@ -37,7 +38,9 @@ def _classify_font(name_low):
         return "Смешные и комические"
     if any(k in name_low for k in ["impact", "russo", "rubik", "oswald", "black", "heavy", "ultra", "extra", "bebas", "anton", "franklin", "montserrat"]):
         return "Динамические и ударные"
-    if any(k in name_low for k in ["georgia", "times", "palatino", "garamond", "cambria", "book", "serif", "playfair", "cinzel", "constan"]):
+    if any(k in name_low for k in ["times", "newspaper", "oldstyle", "old style", "pt serif", "merriweather", "lora", "literata", "liberation serif", "serif"]):
+        return "Газетные и редакционные"
+    if any(k in name_low for k in ["georgia", "palatino", "garamond", "cambria", "book", "playfair", "cinzel", "constan"]):
         return "Царственные и классика"
     if any(k in name_low for k in ["consola", "cour", "mono", "press", "lucida", "bahnschrift", "tahoma", "verdana", "arial", "calibri", "segoe", "trebuc"]):
         return "Военные и строгие"
@@ -53,7 +56,7 @@ def scan_bilingual_fonts():
         if not os.path.isdir(d):
             continue
         for fn in sorted(os.listdir(d)):
-            if not fn.lower().endswith((".ttf", ".otf")):
+            if not fn.lower().endswith((".ttf", ".otf", ".ttc")):
                 continue
             full = os.path.join(d, fn)
             try:
