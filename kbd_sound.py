@@ -164,6 +164,13 @@ def _load_profile_samples(profile_idx, sr):
     if not 0 <= profile_idx < len(SOUND_FILES):
         return ()
     path = _resource_path(os.path.join("bundled_sounds", SOUND_FILES[profile_idx]))
+    if not os.path.isfile(path) and profile_idx == 4:
+        # Compatibility with the previously cached verified sound pack.
+        # New builds prefer the Macintosh SE/30 recording; older packs still
+        # contain the original fifth keyboard recording under this filename.
+        legacy_path = _resource_path(os.path.join("bundled_sounds", "05_computer_keyboard.ogg"))
+        if os.path.isfile(legacy_path):
+            path = legacy_path
     if not os.path.isfile(path):
         return ()
     try:
