@@ -684,6 +684,10 @@ class TypewriterProApp:
         self.subtitle_path = None
         self.subtitle_items = []
         self.subtitle_data = None
+        self.subtitle_offset = [0.0, 0.0]
+        self.subtitle_drag_start = None
+        self.subtitle_drag_offset = None
+        self.subtitle_guides = None
         self.media_audio = None
         self.media_preview_source = None
         self.media_current_frame = None
