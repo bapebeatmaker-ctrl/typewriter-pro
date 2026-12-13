@@ -968,7 +968,7 @@ class TypewriterProApp:
             return
         cfg = self._get_cfg()
         im = render_frame_2x(cfg["w"], cfg["h"], self.text_str if vis_txt is None else vis_txt, self.cursor_idx if c_pos is None else c_pos, cursor, cfg["font_path"], cfg["font_size"], cfg["text_col"], cfg["badge_idx"], cfg["badge_col"], cfg["badge_alpha"], cfg["stroke"], seed=cfg["seed"])
-        selection = self._selection_range()
+        selection = self._selection_range() if vis_txt is None else None
         if selection and self.rp.badge_var.get() != "Вырезки из газет (Ransom Note)":
             overlay = Image.new("RGBA", im.size, (0, 0, 0, 0))
             od = ImageDraw.Draw(overlay, "RGBA")
@@ -1012,6 +1012,8 @@ class TypewriterProApp:
         if not self.text_str.strip():
             self.status.configure(text="Сначала введи или вставь текст для печати")
             return
+        # A previous text selection must not cover the live typing animation.
+        self.selection_anchor = None
         cfg, txt = self._get_cfg(), self.text_str
         events, total_dur = build_typing_timeline(txt, cfg["speed"], cfg["humanize"])
         audio = build_synced_audio(events, total_dur, cfg["sound_idx"], cfg["custom_wav"], sr=48000)
