@@ -44,6 +44,9 @@ class TypewriterProApp:
         self.subtitle_path = None
         self.subtitle_items = []
         self.subtitle_data = None
+        self.subtitle_offset = [0.0, 0.0]
+        self.subtitle_drag_start = None
+        self.subtitle_guides = None
         self.media_audio = None
         self.media_sr = 48000
         self.media_duration = 0.0
@@ -60,6 +63,10 @@ class TypewriterProApp:
         self.media_item_boxes = []
         self.media_canvas_rect = (0, 0, 1, 1)
         self.media_drag_index = None
+        self.subtitle_offset = [0.0, 0.0]
+        self.subtitle_drag_start = None
+        self.subtitle_drag_offset = None
+        self.subtitle_guides = None
         self._build_ui()
         # Эти элементы создаются внутри _build_ui(), поэтому настраиваем их только после создания.
         self.mid_frame.configure(highlightbackground="#2e3440", highlightcolor="#2e3440", highlightthickness=2)
@@ -262,8 +269,8 @@ class TypewriterProApp:
                 text = text[:count]
             if not text:
                 continue
-            cx = x0 + int(float(item.get("x", 0.5)) * pw)
-            cy = y0 + int(float(item.get("y", 0.83)) * ph)
+            cx = x0 + int((float(item.get("x", 0.5)) + self.subtitle_offset[0]) * pw)
+            cy = y0 + int((float(item.get("y", 0.83)) + self.subtitle_offset[1]) * ph)
             bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
             tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
             safe_width = max(20, pw - 2 * max(8, int(pw * 0.035)))
@@ -295,6 +302,31 @@ class TypewriterProApp:
         self.media_preview_tk = ImageTk.PhotoImage(image)
         self.canvas.delete("all")
         self.canvas.create_image(cw // 2, ch // 2, image=self.media_preview_tk, anchor="center")
+        if self.subtitle_drag_start is not None and self.media_item_boxes:
+            boxes = [entry[1] for entry in self.media_item_boxes]
+            left = min(box[0] for box in boxes)
+            top = min(box[1] for box in boxes)
+            right = max(box[2] for box in boxes)
+            bottom = max(box[3] for box in boxes)
+            self.canvas.create_rectangle(left, top, right, bottom,
+                outline="#ffffff", width=2, dash=(5, 3))
+            # Temporary Illustrator-like guides, visible only while dragging.
+            self.canvas.create_line(x0 + pw/2, y0, x0 + pw/2, y0 + ph,
+                fill="#64748b", dash=(3, 5), width=1)
+            self.canvas.create_line(x0, y0 + ph/2, x0 + pw, y0 + ph/2,
+                fill="#64748b", dash=(3, 5), width=1)
+            safe_x, safe_y = x0 + pw*0.05, y0 + ph*0.05
+            self.canvas.create_rectangle(safe_x, safe_y, x0 + pw*0.95, y0 + ph*0.95,
+                outline="#475569", dash=(2, 5), width=1)
+            if self.subtitle_guides:
+                if self.subtitle_guides.get("x") is not None:
+                    gx = self.subtitle_guides["x"]
+                    self.canvas.create_line(gx, y0, gx, y0 + ph,
+                        fill="#38bdf8", width=2)
+                if self.subtitle_guides.get("y") is not None:
+                    gy = self.subtitle_guides["y"]
+                    self.canvas.create_line(x0, gy, x0 + pw, gy,
+                        fill="#38bdf8", width=2)
 
     def _text_index_from_canvas(self, x, y):
         if not self.text_str:
@@ -341,11 +373,16 @@ class TypewriterProApp:
             self.selection_anchor = self.cursor_idx
             self._update_preview()
             return
-        self.media_drag_index = None
-        for index, bounds in reversed(self.media_item_boxes):
-            if bounds[0] <= event.x <= bounds[2] and bounds[1] <= event.y <= bounds[3]:
-                self.media_drag_index = index
-                break
+        hit = any(bounds[0] <= event.x <= bounds[2] and
+                  bounds[1] <= event.y <= bounds[3]
+                  for _, bounds in reversed(self.media_item_boxes))
+        if hit and self.subtitle_items:
+            self.subtitle_drag_start = (event.x, event.y)
+            self.subtitle_drag_offset = tuple(self.subtitle_offset)
+            self.subtitle_guides = {}
+            self.canvas.configure(cursor="fleur")
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
 
     def _media_drag_move(self, event):
         if not self.subtitle_mode:
@@ -353,18 +390,48 @@ class TypewriterProApp:
                 self.cursor_idx = self._text_index_from_canvas(event.x, event.y)
                 self._update_preview()
             return
-        if self.media_drag_index is None:
+        if self.subtitle_drag_start is None:
             return
         x0, y0, pw, ph = self.media_canvas_rect
-        item = self.subtitle_items[self.media_drag_index]
-        item["x"] = max(0.02, min(0.98, (event.x - x0) / max(1, pw)))
-        item["y"] = max(0.04, min(0.96, (event.y - y0) / max(1, ph)))
+        sx, sy = self.subtitle_drag_start
+        base_x, base_y = self.subtitle_drag_offset
+        self.subtitle_offset[0] = base_x + (event.x - sx) / max(1, pw)
+        self.subtitle_offset[1] = base_y + (event.y - sy) / max(1, ph)
+        self.subtitle_guides = {}
+        self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                    self.media_position)
+        if not self.media_item_boxes:
+            return
+        boxes = [entry[1] for entry in self.media_item_boxes]
+        left, top = min(b[0] for b in boxes), min(b[1] for b in boxes)
+        right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
+        center_x, center_y = (left + right) / 2, (top + bottom) / 2
+        safe_left, safe_right = x0 + pw*0.05, x0 + pw*0.95
+        safe_top, safe_bottom = y0 + ph*0.05, y0 + ph*0.95
+        threshold = 11
+        x_candidates = [(center_x, x0 + pw/2), (left, safe_left), (right, safe_right)]
+        y_candidates = [(center_y, y0 + ph/2), (top, safe_top), (bottom, safe_bottom)]
+        best_x = min(x_candidates, key=lambda pair: abs(pair[0]-pair[1]))
+        best_y = min(y_candidates, key=lambda pair: abs(pair[0]-pair[1]))
+        if abs(best_x[0] - best_x[1]) <= threshold:
+            self.subtitle_offset[0] += (best_x[1] - best_x[0]) / max(1, pw)
+            self.subtitle_guides["x"] = best_x[1]
+        if abs(best_y[0] - best_y[1]) <= threshold:
+            self.subtitle_offset[1] += (best_y[1] - best_y[0]) / max(1, ph)
+            self.subtitle_guides["y"] = best_y[1]
         self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
                                     self.media_position)
 
     def _media_drag_end(self, event):
         self.media_drag_index = None
         self.text_selecting = False
+        if self.subtitle_drag_start is not None:
+            self.subtitle_drag_start = None
+            self.subtitle_drag_offset = None
+            self.subtitle_guides = None
+            self.canvas.configure(cursor="arrow")
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
 
     def _toggle_media_play(self):
         if not self.subtitle_items or self.media_audio is None:
