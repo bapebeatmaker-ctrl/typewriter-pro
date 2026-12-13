@@ -121,7 +121,7 @@ def _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha, 
             cur_x += adv
         cur_y += step_y
 
-def render_frame_2x(w, h, visible_text, cursor_pos, cursor_on, font_path, font_size, text_col, badge_idx, badge_col, badge_alpha, stroke_w, seed=888):
+def render_frame_2x(w, h, visible_text, cursor_pos, cursor_on, font_path, font_size, text_col, badge_idx, badge_col, badge_alpha, stroke_w, seed=888, selection=None):
     W, H = w * 2, h * 2
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     pos = max(0, min(len(visible_text), cursor_pos))
@@ -148,6 +148,25 @@ def render_frame_2x(w, h, visible_text, cursor_pos, cursor_on, font_path, font_s
     pad_x, pad_y = int(font_size * 0.9), int(font_size * 0.55)
     bx0, by0, bx1, by1 = (W - max_w) // 2 - pad_x, (H - tot_h) // 2 - pad_y, (W + max_w) // 2 + pad_x, (H + tot_h) // 2 + pad_y
     b_rgba = (*badge_col, int(badge_alpha * 2.55))
+
+    if selection and badge_idx != 6:
+        sel_start, sel_end = sorted(selection)
+        line_y = (H - tot_h) // 2
+        text_offset = 0
+        for i, line in enumerate(lines):
+            line_start, line_end = text_offset, text_offset + len(line)
+            a, b = max(sel_start, line_start), min(sel_end, line_end)
+            if b > a:
+                prefix, chosen = line[:a-line_start], line[a-line_start:b-line_start]
+                line_x = (W - line_widths[i]) // 2
+                x1 = line_x + draw.textlength(prefix, font=font)
+                x2 = x1 + draw.textlength(chosen, font=font)
+                y1 = line_y - int(font_size * .12)
+                y2 = line_y + line_heights[i] - int(font_size * .12)
+                draw.rounded_rectangle((x1, y1, x2, y2), radius=max(4, font_size // 3), fill=(59,130,246,105))
+            line_y += line_heights[i]
+            text_offset = line_end + 1
+
 
     if badge_idx == 1:
         draw.rectangle([bx0, by0, bx1, by1], fill=b_rgba)
