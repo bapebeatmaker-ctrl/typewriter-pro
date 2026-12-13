@@ -24,8 +24,8 @@ class TypewriterProApp:
         self.root = root
         self.root.app_ref = self
         self.root.title("TYPEWRITER PRO — Кириллица / Латиница + Синхронный Звук")
-        self.root.geometry("1160x1000")
-        self.root.minsize(1160, 900)
+        self.root.geometry("1160x860")
+        self.root.minsize(1160, 760)
         self.root.configure(bg="#13151a")
         self.root.resizable(False, True)
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
@@ -88,13 +88,13 @@ class TypewriterProApp:
         self.main_canvas.configure(yscrollcommand=main_scroll.set)
         main_scroll.pack(side="right", fill="y")
         self.main_canvas.pack(side="left", fill="both", expand=True)
-        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=990)
+        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=850)
         content.pack_propagate(False)
         self.main_window = self.main_canvas.create_window((0, 0), window=content, anchor="nw")
-        self.main_canvas.configure(scrollregion=(0, 0, 1160, 990))
+        self.main_canvas.configure(scrollregion=(0, 0, 1160, 850))
         self.main_canvas.bind_all("<MouseWheel>", self._on_workspace_wheel, add="+")
         left = tk.Frame(content, bg="#1c1f26")
-        left.place(x=14, y=14, width=264, height=962)
+        left.place(x=14, y=14, width=264, height=822)
         tk.Label(left, text="ШРИФТЫ (RU + EN)", bg="#1c1f26", fg="#94a3b8", font=("Arial", 10, "bold")).pack(anchor="w", padx=10, pady=(10, 2))
         self.picker = VisualFontPicker(left, self.fonts, self._set_font)
         self.picker.pack(fill="both", expand=True)
@@ -132,7 +132,7 @@ class TypewriterProApp:
         self.status = tk.Label(bot, text="Наведи курсор на экран и печатай · Ctrl+V — вставить", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
         self.rp = RightControlPanel(content, self)
-        self.rp.place(x=842, y=14, width=304, height=962)
+        self.rp.place(x=842, y=14, width=304, height=822)
 
 
     def _on_workspace_wheel(self, event):
@@ -808,7 +808,9 @@ class TypewriterProApp:
         self._sound_keyboard_navigation = False
 
     def _on_snd_change(self, e=None):
-        if not self._sound_keyboard_navigation:
+        if self._sound_keyboard_navigation:
+            self.root.after_idle(self._preview_selected_sound)
+        else:
             self._commit_snd_selection()
 
     def _commit_snd_selection(self, event=None):
