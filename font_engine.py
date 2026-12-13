@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
 FONT_CATS = [
-    "Все (Кириллица + Латиница)",
+    "Все шрифты компьютера",
     "Смешные и комические",
     "Динамические и ударные",
     "Царственные и классика",
@@ -48,35 +48,84 @@ def _classify_font(name_low):
         return "Рукописные и почерк"
     return "Динамические и ударные"
 
-def scan_bilingual_fonts():
-    dirs = [_get_bundled_dir(), os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")]
-    found, seen = [], set()
-
-    for d in dirs:
-        if not os.path.isdir(d):
-            continue
-        for fn in sorted(os.listdir(d)):
-            if not fn.lower().endswith((".ttf", ".otf", ".ttc")):
-                continue
-            full = os.path.join(d, fn)
+def _font_files():
+    """Find bundled, system-wide and per-user Windows font files."""
+    windows = os.environ.get("WINDIR", "C:\\Windows")
+    folders = [
+        _get_bundled_dir(),
+        os.path.join(windows, "Fonts"),
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "Windows", "Fonts"),
+    ]
+    paths = set()
+    extensions = (".ttf", ".otf", ".ttc")
+    for folder in folders:
+        if folder and os.path.isdir(folder):
             try:
-                f_obj = ImageFont.truetype(full, 20)
-                fam, style = f_obj.getname()
-                label = f"{fam} ({style})" if style and style.lower() != "regular" else fam
-                if label in seen:
+                for filename in os.listdir(folder):
+                    if filename.lower().endswith(extensions):
+                        paths.add(os.path.abspath(os.path.join(folder, filename)))
+            except OSError:
+                pass
+
+    # Include fonts registered by Windows even when stored outside Fonts folders.
+    if sys.platform == "win32":
+        try:
+            import winreg
+            keys = [
+                (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"),
+                (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"),
+            ]
+            for hive, key_path in keys:
+                try:
+                    key = winreg.OpenKey(hive, key_path)
+                except OSError:
                     continue
-                if _supports_ru_en(full):
-                    seen.add(label)
-                    found.append({"name": label, "path": full, "cat": _classify_font(label.lower())})
+                with key:
+                    index = 0
+                    while True:
+                        try:
+                            _name, value, _kind = winreg.EnumValue(key, index)
+                            index += 1
+                        except OSError:
+                            break
+                        if not isinstance(value, str):
+                            continue
+                        candidate = value if os.path.isabs(value) else os.path.join(windows, "Fonts", value)
+                        if os.path.isfile(candidate) and candidate.lower().endswith(extensions):
+                            paths.add(os.path.abspath(candidate))
+        except Exception:
+            pass
+    return sorted(paths, key=lambda p: os.path.basename(p).casefold())
+
+def scan_bilingual_fonts():
+    """List every readable installed font; do not filter out fonts without Cyrillic."""
+    found = []
+    for path in _font_files():
+        # A TTC file may contain several separate font faces.
+        for face_index in range(32):
+            try:
+                font = ImageFont.truetype(path, 20, index=face_index)
+                family, style = font.getname()
+                label = family + (" (" + style + ")" if style and style.lower() != "regular" else "")
+                found.append({
+                    "name": label,
+                    "path": path,
+                    "index": face_index,
+                    "cat": _classify_font(label.lower()),
+                })
             except Exception:
-                continue
-    return found
+                break
+    # Remove duplicate registrations of the same family/style, keeping first path.
+    unique = {}
+    for item in found:
+        unique.setdefault(item["name"].casefold(), item)
+    return sorted(unique.values(), key=lambda item: item["name"].casefold())
 
 def render_font_badge(font_info, width=250, height=34):
     im = Image.new("RGBA", (width, height), (32, 35, 42, 255))
     draw = ImageDraw.Draw(im)
     try:
-        f = ImageFont.truetype(font_info["path"], 17)
+        f = ImageFont.truetype(font_info["path"], 17, index=font_info.get("index", 0))
     except Exception:
         f = ImageFont.load_default()
     draw.text((10, 6), font_info["name"][:24], font=f, fill=(240, 244, 248, 255))
