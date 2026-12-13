@@ -99,7 +99,11 @@ class PercentControl(tk.Frame):
             return
         raw = self.entry.get().strip()
         if raw.isdigit():
-            self.set(int(raw))
+            new_value = max(0, min(100, int(raw)))
+            if new_value != self.value:
+                self.value = new_value
+                if self.command:
+                    self.command(str(self.value))
 
     def _commit(self, event=None):
         raw = self.entry.get().strip()
@@ -111,7 +115,7 @@ class PercentControl(tk.Frame):
 
     def _previous(self, event=None):
         self._commit()
-        controls = self.master.master._percent_controls
+        controls = self.controls
         index = controls.index(self)
         controls[(index - 1) % len(controls)].entry.focus_set()
         return "break"
@@ -173,6 +177,8 @@ class RightControlPanel(tk.Frame):
         self.stroke_w = PercentControl(dial_grid, "ОБВОДКА", 0, lambda v: app._update_preview())
         self.speed_sl = PercentControl(dial_grid, "СКОРОСТЬ", 55, lambda v: app._update_preview())
         self._percent_controls = [self.b_alpha, self.f_size, self.stroke_w, self.speed_sl]
+        for control in self._percent_controls:
+            control.controls = self._percent_controls
         for dial, row, column in ((self.b_alpha,0,0),(self.f_size,0,1),
                                   (self.stroke_w,1,0),(self.speed_sl,1,1)):
             dial.grid(row=row, column=column, padx=1, pady=1, sticky="nsew")
@@ -184,6 +190,7 @@ class RightControlPanel(tk.Frame):
         cb_s = ttk.Combobox(content, textvariable=self.snd_var, values=SOUND_PROFILES, state="readonly")
         cb_s.pack(fill="x", padx=10)
         cb_s.bind("<<ComboboxSelected>>", app._on_snd_change)
+        cb_s.bind("<KeyRelease>", lambda e: app.root.after_idle(app._preview_selected_sound))
 
         # Keyboard clicks are ON by default in auto-subtitles; this checkbox mutes them.
         self.subtitle_mute_var = tk.BooleanVar(value=False)
