@@ -134,9 +134,11 @@ class RightControlPanel(tk.Frame):
                   selectcolor="#0d0f12", activebackground="#1c1f26").pack(anchor="w", padx=10)
         lbl("РЕЖИМ ПОЯВЛЕНИЯ")
         self.subtitle_mode_var = tk.StringVar(value="Каждое слово сразу")
-        ttk.Combobox(content, textvariable=self.subtitle_mode_var,
+        self.subtitle_mode_box = ttk.Combobox(content, textvariable=self.subtitle_mode_var,
                     values=["Буквы по времени", "Каждое слово сразу", "Фраза (от 3 слов)"],
-                    state="readonly").pack(fill="x", padx=10, pady=(0, 1))
+                    state="readonly")
+        self.subtitle_mode_box.pack(fill="x", padx=10, pady=(0, 1))
+        self.subtitle_mode_box.bind("<<ComboboxSelected>>", app._on_subtitle_mode_change)
         self.subtitle_mute_var = tk.BooleanVar(value=True)
         tk.Checkbutton(content, text="Отключить звук клавиатуры в субтитрах",
                   variable=self.subtitle_mute_var, bg="#1c1f26", fg="white",
