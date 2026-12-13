@@ -812,7 +812,7 @@ class TypewriterProApp:
         return "break"
 
     def _preview_selected_sound(self, event=None):
-        if self.custom_sound_active or not hasattr(self, "rp"):
+        if not hasattr(self, "rp"):
             return
         try:
             index = SOUND_PROFILES.index(self.rp.snd_var.get())
