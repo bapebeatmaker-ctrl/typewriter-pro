@@ -196,12 +196,13 @@ def make_items(data, mode):
                 used += needed
             if row:
                 rows.append(row)
-            # Keep stable line spacing; do not compress rows as line count grows.
+            # Center the block while keeping a fixed line height.
             row_step = 0.085
+            first_y = max(0.08, min(0.82, 0.5 - (len(rows) - 1) * row_step / 2.0))
             for row_index, row_items in enumerate(rows):
                 line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
                 cursor = 0.5 - line_width / 2.0
-                y = 0.76 + row_index * row_step
+                y = first_y + row_index * row_step
                 for item, word_width in row_items:
                     item["x"] = cursor + word_width / 2.0
                     item["y"] = min(0.94, y)
