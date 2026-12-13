@@ -53,9 +53,9 @@ class RotaryDial(tk.Canvas):
 
     def _press(self, event):
         self._drag_y = event.y_root
-        self._drag_value = self.value
         # Clicking anywhere on the track immediately moves the handle.
         self.set(round((82 - max(12, min(82, event.y))) * 100 / 70))
+        self._drag_value = self.value
 
     def _drag(self, event):
         if self._drag_y is None:
