@@ -483,7 +483,8 @@ def export_subtitles(input_path, output_path, items, duration, style,
                 "-shortest", output_path]
 
     process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.PIPE)
+                               stderr=subprocess.PIPE,
+                               creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
         total = max(1, int(math.ceil(duration * fps)))
         for frame_no in range(total):
