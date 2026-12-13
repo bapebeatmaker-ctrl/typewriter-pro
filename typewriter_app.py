@@ -12,7 +12,7 @@ import numpy as np
 import soundfile as sf
 import imageio_ffmpeg
 import sounddevice as sd
-from kbd_sound import SOUND_PROFILES, build_synced_audio
+from kbd_sound import SOUND_PROFILES, build_synced_audio, preview_profile
 from font_engine import scan_bilingual_fonts
 from font_picker import VisualFontPicker
 from type_render import BADGE_STYLES, build_typing_timeline, render_frame_2x, export_transparent_video
@@ -24,8 +24,8 @@ class TypewriterProApp:
         self.root = root
         self.root.app_ref = self
         self.root.title("TYPEWRITER PRO — Кириллица / Латиница + Синхронный Звук")
-        self.root.geometry("1160x760")
-        self.root.minsize(1160, 480)
+        self.root.geometry("1160x1000")
+        self.root.minsize(1160, 900)
         self.root.configure(bg="#13151a")
         self.root.resizable(False, True)
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
@@ -86,13 +86,13 @@ class TypewriterProApp:
         self.main_canvas.configure(yscrollcommand=main_scroll.set)
         main_scroll.pack(side="right", fill="y")
         self.main_canvas.pack(side="left", fill="both", expand=True)
-        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=900)
+        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=990)
         content.pack_propagate(False)
         self.main_window = self.main_canvas.create_window((0, 0), window=content, anchor="nw")
-        self.main_canvas.configure(scrollregion=(0, 0, 1160, 900))
+        self.main_canvas.configure(scrollregion=(0, 0, 1160, 990))
         self.main_canvas.bind_all("<MouseWheel>", self._on_workspace_wheel, add="+")
         left = tk.Frame(content, bg="#1c1f26")
-        left.place(x=14, y=14, width=264, height=872)
+        left.place(x=14, y=14, width=264, height=962)
         tk.Label(left, text="ШРИФТЫ (RU + EN)", bg="#1c1f26", fg="#94a3b8", font=("Arial", 10, "bold")).pack(anchor="w", padx=10, pady=(10, 2))
         self.picker = VisualFontPicker(left, self.fonts, self._set_font)
         self.picker.pack(fill="both", expand=True)
@@ -130,7 +130,7 @@ class TypewriterProApp:
         self.status = tk.Label(bot, text="Наведи курсор на экран и печатай · Ctrl+V — вставить", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
         self.rp = RightControlPanel(content, self)
-        self.rp.place(x=842, y=14, width=304, height=872)
+        self.rp.place(x=842, y=14, width=304, height=962)
 
 
     def _on_workspace_wheel(self, event):
@@ -139,13 +139,9 @@ class TypewriterProApp:
         widget = self.root.winfo_containing(event.x_root, event.y_root)
         current = widget
         in_fonts = False
-        in_settings = False
         while current is not None:
             if current == self.picker.canvas:
                 in_fonts = True
-                break
-            if current == self.rp.panel_canvas:
-                in_settings = True
                 break
             parent_name = current.winfo_parent()
             if not parent_name:
@@ -157,9 +153,9 @@ class TypewriterProApp:
         delta = int(-event.delta / 120)
         if in_fonts:
             self.picker.canvas.yview_scroll(delta, "units")
-        elif in_settings:
-            self.rp.panel_canvas.yview_scroll(delta, "units")
         else:
+            # Settings have no inner scrollbar; the main workspace remains fixed
+            # and the single outer scroll is available only when the screen is shorter.
             self.main_canvas.yview_scroll(delta, "units")
         return "break"
 
@@ -807,6 +803,19 @@ class TypewriterProApp:
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
         self.status.configure(text="Выбран встроенный звук клавиатуры")
+        self._preview_selected_sound()
+
+    def _preview_selected_sound(self, event=None):
+        if self.custom_sound_active or not hasattr(self, "rp"):
+            return
+        try:
+            index = SOUND_PROFILES.index(self.rp.snd_var.get())
+            sample = preview_profile(index, sr=48000)
+            if sample is not None and len(sample):
+                sd.stop()
+                sd.play(sample, 48000, blocking=False)
+        except Exception:
+            pass
 
     def _set_custom_sound(self, path):
         if not path or not os.path.isfile(path):
