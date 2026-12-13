@@ -295,11 +295,50 @@ class TypewriterProApp:
         self.canvas.delete("all")
         self.canvas.create_image(cw // 2, ch // 2, image=self.media_preview_tk, anchor="center")
 
+    def _text_index_from_canvas(self, x, y):
+        if not self.text_str:
+            return 0
+        cfg = self._get_cfg()
+        origin_x, origin_y = self.preview_canvas_origin
+        display_w, display_h = self.preview_image_size
+        sx = display_w / max(1, cfg["w"])
+        sy = display_h / max(1, cfg["h"])
+        px = (x - origin_x) / max(0.001, sx)
+        py = (y - origin_y) / max(0.001, sy)
+        try:
+            font = ImageFont.truetype(cfg["font_path"], max(8, cfg["font_size"]))
+        except Exception:
+            font = ImageFont.load_default()
+        draw = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
+        lines = self.text_str.split("\\n")
+        widths, heights = [], []
+        for line in lines:
+            box = draw.textbbox((0, 0), line if line else " ", font=font)
+            widths.append(box[2] - box[0])
+            heights.append(max(1, int((box[3] - box[1]) * 1.28)))
+        line_y = (cfg["h"] - sum(heights)) / 2
+        offset = 0
+        for index, line in enumerate(lines):
+            if py <= line_y + heights[index] or index == len(lines) - 1:
+                left = (cfg["w"] - widths[index]) / 2
+                local_x = max(0.0, min(widths[index], px - left))
+                best, best_distance = 0, float("inf")
+                for pos in range(len(line) + 1):
+                    distance = abs(draw.textlength(line[:pos], font=font) - local_x)
+                    if distance < best_distance:
+                        best, best_distance = pos, distance
+                return offset + best
+            offset += len(line) + 1
+            line_y += heights[index]
+        return len(self.text_str)
+
     def _media_drag_start(self, event):
         if not self.subtitle_mode:
             self.canvas.focus_set()
+            self.cursor_idx = self._text_index_from_canvas(event.x, event.y)
             self.text_selecting = True
             self.selection_anchor = self.cursor_idx
+            self._update_preview()
             return
         self.media_drag_index = None
         for index, bounds in reversed(self.media_item_boxes):
@@ -310,6 +349,7 @@ class TypewriterProApp:
     def _media_drag_move(self, event):
         if not self.subtitle_mode:
             if self.text_selecting:
+                self.cursor_idx = self._text_index_from_canvas(event.x, event.y)
                 self._update_preview()
             return
         if self.media_drag_index is None:
@@ -775,6 +815,9 @@ class TypewriterProApp:
                 cy += heights[i]; offset += len(line) + 1
             im = Image.alpha_composite(im, overlay)
         im.thumbnail((480, 580), Image.Resampling.BILINEAR)
+        self.preview_image_size = im.size
+        self.preview_canvas_origin = ((max(1, self.canvas.winfo_width()) - im.width) // 2,
+                                      (max(1, self.canvas.winfo_height()) - im.height) // 2)
         self.tk_img = ImageTk.PhotoImage(Image.alpha_composite(Image.new("RGBA", im.size, (26, 30, 38, 255)), im))
         cw = max(1, self.canvas.winfo_width())
         ch = max(1, self.canvas.winfo_height())
