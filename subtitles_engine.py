@@ -3,6 +3,7 @@ import re
 import json
 import math
 import tempfile
+from functools import lru_cache
 import subprocess
 from pathlib import Path
 from io import BytesIO
@@ -309,6 +310,16 @@ def _font(path, size):
     except Exception:
         return ImageFont.load_default()
 
+
+
+@lru_cache(maxsize=1)
+def _subtitle_ransom_font_pool():
+    try:
+        from font_engine import scan_bilingual_fonts
+        return tuple(entry["path"] for entry in scan_bilingual_fonts())
+    except Exception:
+        return ()
+
 def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke, badge_idx=2):
     start, end = float(item["start"]), max(float(item["start"]) + 0.03, float(item["end"]))
     visible_until = max(end, float(item.get("visible_until", end)))
@@ -345,10 +356,7 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     if badge_idx == 6 and text:
         # Newspaper-cutout treatment is also available in auto-subtitles.
         import random
-        from font_engine import scan_bilingual_fonts
-        pool = [entry["path"] for entry in scan_bilingual_fonts()]
-        if not pool:
-            pool = [font]
+        pool = _subtitle_ransom_font_pool() or (font,)
         rng = random.Random((hash(text) ^ int(start * 1000)) & 0xFFFFFFFF)
         palette = [
             ((228, 30, 99), (255, 255, 255)), ((245, 240, 228), (22, 22, 24)),
