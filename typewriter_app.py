@@ -40,6 +40,7 @@ class TypewriterProApp:
         self.text_col, self.badge_col = (255, 255, 255), (220, 38, 38)
         self.custom_wav, self.playing = None, False
         self.custom_sound_active = False
+        self.selected_sound_profile = SOUND_PROFILES[0]
         self.subtitle_window = None
         self.subtitle_mode = False
         self.subtitle_path = None
@@ -800,10 +801,15 @@ class TypewriterProApp:
         return "#%02x%02x%02x" % tuple(rgb)
 
     def _on_snd_change(self, e=None):
+        self._commit_snd_selection()
+
+    def _commit_snd_selection(self, event=None):
+        self.selected_sound_profile = self.rp.snd_var.get()
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
-        self.status.configure(text="Выбран встроенный звук клавиатуры")
+        self.status.configure(text="Звук клавиатуры выбран")
         self._preview_selected_sound()
+        return "break"
 
     def _preview_selected_sound(self, event=None):
         if self.custom_sound_active or not hasattr(self, "rp"):
@@ -1073,6 +1079,7 @@ class TypewriterProApp:
         self.cur_font = random.choice(self.fonts)
         self.rp.badge_var.set(random.choice(BADGE_STYLES))
         self.rp.snd_var.set(random.choice(SOUND_PROFILES))
+        self.selected_sound_profile = self.rp.snd_var.get()
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
@@ -1090,7 +1097,7 @@ class TypewriterProApp:
 
     def _get_cfg(self):
         w, h = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
-        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": int(28 + self.rp.f_size.get() * 1.02), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": int(round(self.rp.stroke_w.get() * 0.08)), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": len(SOUND_PROFILES) if self.custom_sound_active and self.custom_wav else SOUND_PROFILES.index(self.rp.snd_var.get()), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
+        return {"w": w, "h": h, "font_path": self.cur_font["path"], "font_size": int(28 + self.rp.f_size.get() * 1.02), "text_col": self.text_col, "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get()), "badge_col": self.badge_col, "badge_alpha": self.rp.b_alpha.get(), "stroke": int(round(self.rp.stroke_w.get() * 0.08)), "speed": self.rp.speed_sl.get(), "humanize": self.rp.hum_var.get(), "sound_idx": len(SOUND_PROFILES) if self.custom_sound_active and self.custom_wav else SOUND_PROFILES.index(self.selected_sound_profile), "custom_wav": self.custom_wav, "seed": self.ransom_seed}
 
     def _update_preview(self, vis_txt=None, c_pos=None, cursor=True):
         if self.subtitle_mode:
