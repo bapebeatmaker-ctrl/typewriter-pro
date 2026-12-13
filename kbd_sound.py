@@ -196,12 +196,18 @@ def _load_any_sound(path, sr=48000):
 
 
 def preview_profile(profile_idx, sr=48000):
-    """Return one short real keypress from the selected built-in recording."""
+    """Return a clear, short preview from the selected real keyboard recording."""
     samples = _load_profile_samples(int(profile_idx), int(sr))
     if not samples:
         return None
-    clip = samples[0]
-    return np.asarray(clip[:int(sr * 0.18)], dtype=np.float32).copy()
+    # Choose the strongest usable keypress so quiet leading taps do not sound silent.
+    clip = max(samples, key=lambda item: float(np.sqrt(np.mean(np.asarray(item, dtype=np.float32) ** 2))))
+    clip = np.asarray(clip[:int(sr * 0.22)], dtype=np.float32).copy()
+    peak = float(np.max(np.abs(clip))) if clip.size else 0.0
+    if peak > 1e-6:
+        clip *= min(1.0, 0.20 / peak)
+    tail = np.zeros(int(sr * 0.035), dtype=np.float32)
+    return np.concatenate((clip, tail))
 
 
 def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000):
