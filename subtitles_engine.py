@@ -58,7 +58,8 @@ def _ffmpeg():
 
 def probe_media(path):
     exe = _ffmpeg()
-    p = subprocess.run([exe, "-hide_banner", "-i", path], capture_output=True, text=True, errors="replace")
+    p = subprocess.run([exe, "-hide_banner", "-i", path], capture_output=True, text=True, errors="replace",
+                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     info = p.stderr
     m = re.search(r"\b(\d{2,5})x(\d{2,5})\b", info)
     dims = (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
@@ -68,7 +69,8 @@ def probe_media(path):
 def load_video_preview(path):
     p = subprocess.run([_ffmpeg(), "-hide_banner", "-loglevel", "error", "-ss", "0",
                         "-i", path, "-frames:v", "1", "-f", "image2pipe",
-                        "-vcodec", "png", "pipe:1"], capture_output=True)
+                        "-vcodec", "png", "pipe:1"], capture_output=True,
+                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     if p.returncode != 0 or not p.stdout:
         return None
     try:
@@ -79,7 +81,8 @@ def load_video_preview(path):
 def extract_audio(path, output_wav):
     cmd = [_ffmpeg(), "-y", "-i", path, "-vn", "-ac", "1", "-ar", "16000",
            "-c:a", "pcm_s16le", output_wav]
-    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     if p.returncode != 0 or not os.path.exists(output_wav) or os.path.getsize(output_wav) < 1000:
         raise RuntimeError("Не удалось извлечь аудио. Проверь, что в файле действительно есть звук.\n" + p.stderr[-1400:])
     return float(sf.info(output_wav).duration)
@@ -248,38 +251,39 @@ def layout_word_items(items, font_path, font_size, canvas_size):
         font = ImageFont.load_default()
     probe = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
     canvas_w, canvas_h = canvas_size
-    groups = {}
-    for item in items:
-        if item.get("mode") in ("Буквы по времени", "Каждое слово сразу"):
-            groups.setdefault(item.get("segment", 0), []).append(item)
-    for group in groups.values():
-        group.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
-        rows, row, used = [], [], 0.0
-        gap = 0.035
-        max_width = 0.88
-        for item in group:
-            word = str(item.get("text", ""))
-            measured = probe.textlength(word, font=font) / max(1, canvas_w)
-            word_width = min(0.78, max(0.045, measured + 0.012))
-            needed = word_width if not row else word_width + gap
-            if row and used + needed > max_width:
-                rows.append(row)
-                row, used, needed = [], 0.0, word_width
-            row.append((item, word_width))
-            used += needed
-        if row:
+    # Place words from every detected speaker/segment in one shared timeline.
+    # Grouping by segment put simultaneous speech at identical coordinates.
+    group = [item for item in items
+             if item.get("mode") in ("Буквы по времени", "Каждое слово сразу")]
+    group.sort(key=lambda item: (float(item.get("start", 0.0)),
+                                 float(item.get("end", 0.0)),
+                                 int(item.get("segment", 0))))
+    rows, row, used = [], [], 0.0
+    gap = 0.035
+    max_width = 0.88
+    for item in group:
+        word = str(item.get("text", ""))
+        measured = probe.textlength(word, font=font) / max(1, canvas_w)
+        word_width = min(0.78, max(0.045, measured + 0.018))
+        needed = word_width if not row else word_width + gap
+        if row and used + needed > max_width:
             rows.append(row)
-        row_step = min(0.085, 0.80 / max(1, len(rows) - 1))
-        first_y = 0.5 - (len(rows) - 1) * row_step / 2.0
-        for row_index, row_items in enumerate(rows):
-            line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
-            cursor = 0.5 - line_width / 2.0
-            y = first_y + row_index * row_step
-            for item, word_width in row_items:
-                item["x"] = cursor + word_width / 2.0
-                item["y"] = y
-                item["layout_rows"] = len(rows)
-                cursor += word_width + gap
+            row, used, needed = [], 0.0, word_width
+        row.append((item, word_width))
+        used += needed
+    if row:
+        rows.append(row)
+    row_step = min(0.105, 0.82 / max(1, len(rows) - 1))
+    first_y = 0.5 - (len(rows) - 1) * row_step / 2.0
+    for row_index, row_items in enumerate(rows):
+        line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
+        cursor = 0.5 - line_width / 2.0
+        y = first_y + row_index * row_step
+        for item, word_width in row_items:
+            item["x"] = cursor + word_width / 2.0
+            item["y"] = y
+            item["layout_rows"] = len(rows)
+            cursor += word_width + gap
     return items
 
 
