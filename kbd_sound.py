@@ -202,7 +202,7 @@ def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000
     elif 0 <= profile_idx < len(SOUND_FILES):
         samples = _load_profile_samples(profile_idx, sr)
 
-    rng = random.Random(77)
+    rng = random.Random()
     for t_sec, ch in events:
         pos = int(t_sec * sr)
         if pos >= n_samples:
