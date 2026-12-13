@@ -17,7 +17,7 @@ from font_engine import scan_bilingual_fonts
 from font_picker import VisualFontPicker
 from type_render import BADGE_STYLES, build_typing_timeline, render_frame_2x, export_transparent_video
 from ui_panels import RightControlPanel
-from subtitles_engine import transcribe_media, make_items, probe_media, load_video_preview, export_subtitles, wrap_text_to_width, layout_word_items
+from subtitles_engine import transcribe_media, make_items, probe_media, load_video_preview, export_subtitles, wrap_text_to_width, layout_word_items, _draw_item as render_subtitle_item
 
 class TypewriterProApp:
     def __init__(self, root):
@@ -330,16 +330,24 @@ class TypewriterProApp:
             cy = max(y0 + safe_y, min(y0 + ph - safe_y, cy))
             tx, ty = cx - tw // 2 - bbox[0], cy - th // 2 - bbox[1]
             bounds = (cx - tw // 2, cy - th // 2, cx + tw // 2, cy + th // 2)
-            if badge_enabled and badge_alpha:
-                pad_x = max(3, int(pw / 100))
-                pad_y = max(2, int(ph / 180))
-                draw.rounded_rectangle((bounds[0] - pad_x, bounds[1] - pad_y,
-                                        bounds[2] + pad_x, bounds[3] + pad_y),
-                                       radius=max(2, int(ph / 100)),
-                                       fill=(*self.badge_col, badge_alpha))
-            draw.multiline_text((tx, ty), text, font=item_font, fill=text_color,
-                                spacing=max(2, item_font_size // 4), stroke_width=stroke,
-                                stroke_fill=(0, 0, 0, 255))
+            if self.rp.badge_var.get() == "Вырезки из газет (Ransom Note)":
+                ransom_item = dict(item, x=cx / max(1, cw), y=cy / max(1, ch))
+                render_subtitle_item(
+                    draw, ransom_item, current_time, (cw, ch),
+                    self.cur_font["path"], item_font_size, self.text_col,
+                    self.badge_col, self.rp.b_alpha.get(), stroke, 6
+                )
+            else:
+                if badge_enabled and badge_alpha:
+                    pad_x = max(3, int(pw / 100))
+                    pad_y = max(2, int(ph / 180))
+                    draw.rounded_rectangle((bounds[0] - pad_x, bounds[1] - pad_y,
+                                            bounds[2] + pad_x, bounds[3] + pad_y),
+                                           radius=max(2, int(ph / 100)),
+                                           fill=(*self.badge_col, badge_alpha))
+                draw.multiline_text((tx, ty), text, font=item_font, fill=text_color,
+                                    spacing=max(2, item_font_size // 4), stroke_width=stroke,
+                                    stroke_fill=(0, 0, 0, 255))
             self.media_item_boxes.append((index, (bounds[0] - 10, bounds[1] - 8,
                                                   bounds[2] + 10, bounds[3] + 8)))
         self.media_preview_tk = ImageTk.PhotoImage(image)
