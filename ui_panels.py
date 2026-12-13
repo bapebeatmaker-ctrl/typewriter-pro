@@ -1,8 +1,81 @@
 import tkinter as tk
+import math
 from tkinter import ttk
 from tkinterdnd2 import DND_FILES
 from kbd_sound import SOUND_PROFILES
 from type_render import BADGE_STYLES
+
+class RotaryDial(tk.Canvas):
+    """Compact vertical-drag rotary control with a clear 0–100% readout."""
+    def __init__(self, parent, label, initial=50, command=None):
+        super().__init__(parent, width=132, height=82, bg="#1c1f26",
+                         highlightthickness=0, cursor="hand2")
+        self.label = label
+        self.value = max(0, min(100, int(initial)))
+        self.command = command
+        self._drag_y = None
+        self._drag_value = self.value
+        self._draw()
+        self.bind("<Button-1>", self._press)
+        self.bind("<B1-Motion>", self._drag)
+        self.bind("<ButtonRelease-1>", self._release)
+        self.bind("<MouseWheel>", self._wheel)
+        self.bind("<Button-4>", lambda e: self.set(self.value + 2))
+        self.bind("<Button-5>", lambda e: self.set(self.value - 2))
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        new_value = max(0, min(100, int(round(float(value)))))
+        if new_value == self.value:
+            self._draw()
+            return
+        self.value = new_value
+        self._draw()
+        if self.command:
+            self.command(str(self.value))
+
+    def _draw(self):
+        self.delete("all")
+        cx, cy, radius = 43, 35, 25
+        self.create_oval(cx-radius, cy-radius, cx+radius, cy+radius,
+                         outline="#475569", width=4)
+        self.create_arc(cx-radius, cy-radius, cx+radius, cy+radius,
+                        start=135, extent=270, style="arc",
+                        outline="#f8fafc", width=3)
+        self.create_arc(cx-radius, cy-radius, cx+radius, cy+radius,
+                        start=135, extent=2.7*self.value, style="arc",
+                        outline="#38bdf8", width=4)
+        angle = (135 + 2.7*self.value) * 3.141592653589793 / 180
+        px = cx + 19 * __import__("math").cos(angle)
+        py = cy - 19 * __import__("math").sin(angle)
+        self.create_oval(px-3, py-3, px+3, py+3, fill="#ffffff", outline="")
+        self.create_text(cx, cy, text=f"{self.value}%", fill="#ffffff",
+                         font=("Arial", 10, "bold"))
+        self.create_text(91, 33, text=self.label, fill="#cbd5e1",
+                         font=("Arial", 8, "bold"), anchor="w")
+        self.create_text(91, 49, text="ВВЕРХ / ВНИЗ", fill="#64748b",
+                         font=("Arial", 6), anchor="w")
+
+    def _press(self, event):
+        self._drag_y = event.y_root
+        self._drag_value = self.value
+
+    def _drag(self, event):
+        if self._drag_y is None:
+            return
+        delta = self._drag_y - event.y_root
+        self.set(self._drag_value + int(round(delta / 2.2)))
+
+    def _release(self, event):
+        self._drag_y = None
+
+    def _wheel(self, event):
+        step = 2 if event.delta > 0 else -2
+        self.set(self.value + step)
+        return "break"
+
 
 class RightControlPanel(tk.Frame):
     def __init__(self, parent, app):
@@ -43,23 +116,18 @@ class RightControlPanel(tk.Frame):
         self.badge_color_swatch.pack(side="right", padx=4)
         self.badge_color_swatch.pack_propagate(False)
 
-        lbl("ПРОЗРАЧНОСТЬ ПЛАШКИ (%)")
-        self.b_alpha = tk.Scale(content, from_=10, to=100, orient="horizontal", bg="#1c1f26", fg="white", highlightthickness=0, sliderlength=12, width=8, font=("Arial", 7), command=lambda v: app._update_preview())
-        self.b_alpha.set(90)
-        self.b_alpha.pack(fill="x", padx=10)
-
-        lbl("РАЗМЕР ШРИФТА / ОБВОДКА")
-        self.f_size = tk.Scale(content, from_=28, to=130, orient="horizontal", bg="#1c1f26", fg="white", highlightthickness=0, sliderlength=12, width=8, font=("Arial", 7), command=lambda v: app._update_preview())
-        self.f_size.set(64)
-        self.f_size.pack(fill="x", padx=10)
-        self.stroke_w = tk.Scale(content, from_=0, to=8, orient="horizontal", bg="#1c1f26", fg="white", highlightthickness=0, sliderlength=12, width=8, font=("Arial", 7), command=lambda v: app._update_preview())
-        self.stroke_w.set(0)
-        self.stroke_w.pack(fill="x", padx=10)
-
-        lbl("СКОРОСТЬ ПЕЧАТИ (0 — 100%)")
-        self.speed_sl = tk.Scale(content, from_=0, to=100, orient="horizontal", bg="#1c1f26", fg="#38bdf8", highlightthickness=0, sliderlength=12, width=8, font=("Arial", 7))
-        self.speed_sl.set(55)
-        self.speed_sl.pack(fill="x", padx=10)
+        lbl("ТОЧНЫЕ НАСТРОЙКИ — 0–100%")
+        dial_grid = tk.Frame(content, bg="#1c1f26")
+        dial_grid.pack(fill="x", padx=5, pady=(0, 2))
+        self.b_alpha = RotaryDial(dial_grid, "ПЛАШКА", 90, lambda v: app._update_preview())
+        self.f_size = RotaryDial(dial_grid, "РАЗМЕР", 36, lambda v: app._update_preview())
+        self.stroke_w = RotaryDial(dial_grid, "ОБВОДКА", 0, lambda v: app._update_preview())
+        self.speed_sl = RotaryDial(dial_grid, "СКОРОСТЬ", 55, lambda v: app._update_preview())
+        for dial, row, column in ((self.b_alpha,0,0),(self.f_size,0,1),
+                                  (self.stroke_w,1,0),(self.speed_sl,1,1)):
+            dial.grid(row=row, column=column, padx=1, pady=0, sticky="nsew")
+        dial_grid.grid_columnconfigure(0, weight=1)
+        dial_grid.grid_columnconfigure(1, weight=1)
 
         lbl("ЗВУК КЛАВИАТУРЫ")
         self.snd_var = tk.StringVar(value=SOUND_PROFILES[0])
