@@ -238,6 +238,27 @@ def make_items(data, mode):
         items.sort(key=lambda item: (float(item["start"]), float(item["end"])))
     return items
 
+def wrap_text_to_width(text, font, max_width, draw):
+    """Wrap phrase subtitles by measured font width, preserving real spaces."""
+    lines = []
+    for paragraph in str(text).splitlines() or [str(text)]:
+        words = paragraph.split()
+        if not words:
+            lines.append("")
+            continue
+        current = ""
+        for word in words:
+            candidate = word if not current else current + " " + word
+            if current and draw.textlength(candidate, font=font) > max_width:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+    return "\\n".join(lines) if lines else str(text)
+
+
 def _font(path, size):
     try:
         return ImageFont.truetype(path, size)
@@ -255,12 +276,16 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
         count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
         text = text[:count]
     f = _font(font, font_size)
-    box = draw.textbbox((0, 0), text, font=f, stroke_width=stroke)
-    tw, th = box[2] - box[0], box[3] - box[1]
     safe_width = max(20, canvas_size[0] - 2 * max(8, canvas_size[0] // 30))
+    if item.get("mode") == "Фраза (от 3 слов)":
+        text = wrap_text_to_width(text, f, safe_width, draw)
+    box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4),
+                                  stroke_width=stroke)
+    tw, th = box[2] - box[0], box[3] - box[1]
     if tw > safe_width:
         f = _font(font, max(10, int(font_size * safe_width / max(1, tw))))
-        box = draw.textbbox((0, 0), text, font=f, stroke_width=stroke)
+        box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4),
+                                      stroke_width=stroke)
         tw, th = box[2] - box[0], box[3] - box[1]
     cx, cy = int(item.get("x", 0.5) * canvas_size[0]), int(item.get("y", 0.8) * canvas_size[1])
     pad_x, pad_y = max(8, canvas_size[0] // 100), max(5, canvas_size[1] // 180)
@@ -272,8 +297,9 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     if badge_alpha > 0:
         draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
                                fill=(*badge_rgb, int(255 * badge_alpha / 100)))
-    draw.text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
-              fill=(*text_rgb, 255), stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+    draw.multiline_text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
+                        fill=(*text_rgb, 255), spacing=max(2, font_size // 4),
+                        stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
 
 def export_subtitles(input_path, output_path, items, duration, style,
                      progress=None, output_size=None, keyboard_audio=None):
