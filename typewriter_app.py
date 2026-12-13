@@ -279,17 +279,20 @@ class TypewriterProApp:
             cx = x0 + int((float(item.get("x", 0.5)) + self.subtitle_offset[0]) * pw)
             cy = y0 + int((float(item.get("y", 0.83)) + self.subtitle_offset[1]) * ph)
             safe_width = max(20, pw - 2 * max(8, int(pw * 0.06)))
+            item_font = font
+            item_font_size = font_size
             if item.get("mode") == "Фраза (от 3 слов)":
-                text = wrap_text_to_width(text, font, safe_width, draw)
-            bbox = draw.multiline_textbbox((0, 0), text, font=font,
-                                           spacing=max(2, font_size // 4), stroke_width=stroke)
+                text = wrap_text_to_width(text, item_font, safe_width, draw)
+            bbox = draw.multiline_textbbox((0, 0), text, font=item_font,
+                                           spacing=max(2, item_font_size // 4), stroke_width=stroke)
             tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
             if tw > safe_width:
-                fitted_size = max(10, int(font_size * safe_width / max(1, tw)))
+                fitted_size = max(10, int(item_font_size * safe_width / max(1, tw)))
                 try:
-                    font = ImageFont.truetype(self.cur_font["path"], fitted_size)
-                    bbox = draw.multiline_textbbox((0, 0), text, font=font,
-                                                   spacing=max(2, font_size // 4), stroke_width=stroke)
+                    item_font = ImageFont.truetype(self.cur_font["path"], fitted_size)
+                    item_font_size = fitted_size
+                    bbox = draw.multiline_textbbox((0, 0), text, font=item_font,
+                                                   spacing=max(2, item_font_size // 4), stroke_width=stroke)
                     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
                 except Exception:
                     pass
@@ -306,8 +309,8 @@ class TypewriterProApp:
                                         bounds[2] + pad_x, bounds[3] + pad_y),
                                        radius=max(2, int(ph / 100)),
                                        fill=(*self.badge_col, badge_alpha))
-            draw.multiline_text((tx, ty), text, font=font, fill=text_color,
-                                spacing=max(2, font_size // 4), stroke_width=stroke,
+            draw.multiline_text((tx, ty), text, font=item_font, fill=text_color,
+                                spacing=max(2, item_font_size // 4), stroke_width=stroke,
                                 stroke_fill=(0, 0, 0, 255))
             self.media_item_boxes.append((index, (bounds[0] - 10, bounds[1] - 8,
                                                   bounds[2] + 10, bounds[3] + 8)))
