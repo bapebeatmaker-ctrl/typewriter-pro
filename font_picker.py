@@ -24,11 +24,21 @@ class VisualFontPicker(tk.Frame):
         sb = ttk.Scrollbar(wrap, orient="vertical", command=self.canvas.yview)
         self.inner = tk.Frame(self.canvas, bg="#14171d")
         self.inner.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
+        self.inner_window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
         self.canvas.configure(yscrollcommand=sb.set)
         self.canvas.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
+        self.canvas.bind("<Configure>", self._fit_inner_width)
+        self.canvas.bind("<MouseWheel>", self._on_mousewheel)
+        self.inner.bind("<MouseWheel>", self._on_mousewheel)
         self.refresh()
+
+    def _fit_inner_width(self, event):
+        self.canvas.itemconfigure(self.inner_window, width=event.width)
+
+    def _on_mousewheel(self, event):
+        self.canvas.yview_scroll(int(-event.delta / 120), "units")
+        return "break"
 
     def _on_cat_change(self, e=None):
         cat = self.cat_var.get()
