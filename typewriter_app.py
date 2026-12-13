@@ -982,7 +982,7 @@ class TypewriterProApp:
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
         self.cur_font = random.choice(self.fonts)
         self.rp.badge_var.set(random.choice(BADGE_STYLES))
-        self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
+        self.rp.snd_var.set(random.choice(SOUND_PROFILES))
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
