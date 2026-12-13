@@ -6,10 +6,10 @@ from kbd_sound import SOUND_PROFILES
 from type_render import BADGE_STYLES
 
 class RotaryDial(tk.Canvas):
-    """Compact vertical-drag rotary control with a clear 0–100% readout."""
+    """Fast vertical fader: drag up/down, never rotate."""
     def __init__(self, parent, label, initial=50, command=None):
-        super().__init__(parent, width=132, height=82, bg="#1c1f26",
-                         highlightthickness=0, cursor="hand2")
+        super().__init__(parent, width=132, height=94, bg="#1c1f26",
+                         highlightthickness=0, cursor="sb_v_double_arrow")
         self.label = label
         self.value = max(0, min(100, int(initial)))
         self.command = command
@@ -20,8 +20,8 @@ class RotaryDial(tk.Canvas):
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<MouseWheel>", self._wheel)
-        self.bind("<Button-4>", lambda e: self.set(self.value + 2))
-        self.bind("<Button-5>", lambda e: self.set(self.value - 2))
+        self.bind("<Button-4>", lambda e: self.set(self.value + 5))
+        self.bind("<Button-5>", lambda e: self.set(self.value - 5))
 
     def get(self):
         return self.value
@@ -38,41 +38,37 @@ class RotaryDial(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        cx, cy, radius = 43, 35, 25
-        self.create_oval(cx-radius, cy-radius, cx+radius, cy+radius,
-                         outline="#475569", width=4)
-        self.create_arc(cx-radius, cy-radius, cx+radius, cy+radius,
-                        start=135, extent=270, style="arc",
-                        outline="#f8fafc", width=3)
-        self.create_arc(cx-radius, cy-radius, cx+radius, cy+radius,
-                        start=135, extent=2.7*self.value, style="arc",
-                        outline="#38bdf8", width=4)
-        angle = (135 + 2.7*self.value) * 3.141592653589793 / 180
-        px = cx + 19 * __import__("math").cos(angle)
-        py = cy - 19 * __import__("math").sin(angle)
-        self.create_oval(px-3, py-3, px+3, py+3, fill="#ffffff", outline="")
-        self.create_text(cx, cy, text=f"{self.value}%", fill="#ffffff",
-                         font=("Arial", 10, "bold"))
-        self.create_text(91, 33, text=self.label, fill="#cbd5e1",
+        x, top, bottom = 17, 12, 82
+        y = bottom - (bottom - top) * self.value / 100.0
+        self.create_line(x, top, x, bottom, fill="#64748b", width=5, capstyle="round")
+        self.create_line(x, y, x, bottom, fill="#38bdf8", width=5, capstyle="round")
+        self.create_oval(x-8, y-6, x+8, y+6, fill="#f8fafc",
+                         outline="#38bdf8", width=2)
+        self.create_text(39, 27, text=self.label, fill="#e2e8f0",
                          font=("Arial", 8, "bold"), anchor="w")
-        self.create_text(91, 49, text="ВВЕРХ / ВНИЗ", fill="#64748b",
-                         font=("Arial", 6), anchor="w")
+        self.create_text(39, 48, text=f"{self.value}%", fill="#ffffff",
+                         font=("Arial", 13, "bold"), anchor="w")
+        self.create_text(39, 68, text="↑ ВВЕРХ   ↓ ВНИЗ", fill="#38bdf8",
+                         font=("Arial", 7, "bold"), anchor="w")
 
     def _press(self, event):
         self._drag_y = event.y_root
         self._drag_value = self.value
+        # Clicking anywhere on the track immediately moves the handle.
+        self.set(round((82 - max(12, min(82, event.y))) * 100 / 70))
 
     def _drag(self, event):
         if self._drag_y is None:
             return
         delta = self._drag_y - event.y_root
-        self.set(self._drag_value + int(round(delta / 2.2)))
+        # 0.6 px per percentage point: the full range is reachable in one short drag.
+        self.set(self._drag_value + delta / 0.6)
 
     def _release(self, event):
         self._drag_y = None
 
     def _wheel(self, event):
-        step = 2 if event.delta > 0 else -2
+        step = 5 if event.delta > 0 else -5
         self.set(self.value + step)
         return "break"
 
@@ -81,8 +77,22 @@ class RightControlPanel(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg="#1c1f26")
         self.app = app
-        content = tk.Frame(self, bg="#1c1f26")
-        content.pack(fill="both", expand=True)
+        # Scrollable panel keeps every control reachable on the fixed-size window.
+        shell = tk.Frame(self, bg="#1c1f26")
+        shell.pack(fill="both", expand=True)
+        self.panel_canvas = tk.Canvas(shell, bg="#1c1f26", highlightthickness=0)
+        panel_scroll = ttk.Scrollbar(shell, orient="vertical", command=self.panel_canvas.yview)
+        self.panel_canvas.configure(yscrollcommand=panel_scroll.set)
+        panel_scroll.pack(side="right", fill="y")
+        self.panel_canvas.pack(side="left", fill="both", expand=True)
+        content = tk.Frame(self.panel_canvas, bg="#1c1f26")
+        self.panel_window = self.panel_canvas.create_window((0, 0), window=content, anchor="nw")
+        content.bind("<Configure>", lambda e: self.panel_canvas.configure(
+            scrollregion=self.panel_canvas.bbox("all")))
+        self.panel_canvas.bind("<Configure>", lambda e: self.panel_canvas.itemconfigure(
+            self.panel_window, width=e.width))
+        self.panel_canvas.bind_all("<MouseWheel>", lambda e: self.panel_canvas.yview_scroll(
+            int(-e.delta / 120), "units") if self.winfo_exists() else None)
         self.ratios = {"9:16 (Shorts 1080x1920)": (1080, 1920), "16:9 (FullHD 1920x1080)": (1920, 1080), "1:1 (Квадрат 1080x1080)": (1080, 1080)}
 
         def lbl(t):
@@ -207,11 +217,16 @@ class RightControlPanel(tk.Frame):
                     state="readonly")
         self.subtitle_mode_box.pack(fill="x", padx=10, pady=(0, 1))
         self.subtitle_mode_box.bind("<<ComboboxSelected>>", app._on_subtitle_mode_change)
-        self.subtitle_mute_var = tk.BooleanVar(value=True)
-        tk.Checkbutton(content, text="Отключить звук клавиатуры в субтитрах",
-                  variable=self.subtitle_mute_var, bg="#1c1f26", fg="white",
-                  selectcolor="#0d0f12", activebackground="#1c1f26",
-                  wraplength=250, justify="left").pack(anchor="w", padx=10, pady=(1, 2))
+        # Keyboard clicks are ON by default in auto-subtitles; this checkbox mutes them.
+        self.subtitle_mute_var = tk.BooleanVar(value=False)
+        self.subtitle_mute_check = tk.Checkbutton(
+            content, text="ОТКЛЮЧИТЬ ЗВУК КЛАВИАТУРЫ",
+            variable=self.subtitle_mute_var, bg="#253447", fg="#ffffff",
+            activeforeground="#ffffff", selectcolor="#0d0f12",
+            activebackground="#253447", font=("Arial", 9, "bold"),
+            wraplength=250, justify="left", anchor="w",
+            highlightthickness=1, highlightbackground="#38bdf8")
+        self.subtitle_mute_check.pack(fill="x", anchor="w", padx=10, pady=(5, 6))
 
         self.hum_var = tk.BooleanVar(value=True)
         tk.Checkbutton(content, text="Живой ритм человека (Humanize)", variable=self.hum_var, bg="#1c1f26", fg="white", selectcolor="#0d0f12", activebackground="#1c1f26").pack(anchor="w", padx=10, pady=(3, 0))
