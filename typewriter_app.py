@@ -45,6 +45,7 @@ class TypewriterProApp:
         self.subtitle_items = []
         self.subtitle_data = None
         self.subtitle_offset = [0.0, 0.0]
+        self.subtitle_layout_key = None
         self.subtitle_drag_start = None
         self.subtitle_guides = None
         self.media_audio = None
@@ -64,6 +65,7 @@ class TypewriterProApp:
         self.media_canvas_rect = (0, 0, 1, 1)
         self.media_drag_index = None
         self.subtitle_offset = [0.0, 0.0]
+        self.subtitle_layout_key = None
         self.subtitle_drag_start = None
         self.subtitle_drag_offset = None
         self.subtitle_guides = None
@@ -218,6 +220,7 @@ class TypewriterProApp:
         self.subtitle_data = data
         # Apply the mode currently selected in the UI, not the value captured when loading began.
         self.subtitle_items = make_items(data, self.rp.subtitle_mode_var.get())
+        self.subtitle_layout_key = None
         self.save_btn.configure(text="СОХРАНИТЬ MP4" if has_video else "СОХРАНИТЬ MOV (АЛЬФА)")
         self.status.configure(text=f"Готово: {len(items)} объектов · {self.media_duration:.1f} сек. Нажми PLAY")
         self._update_preview()
@@ -225,6 +228,7 @@ class TypewriterProApp:
     def _on_subtitle_mode_change(self, event=None):
         if self.subtitle_mode and self.subtitle_data is not None:
             self.subtitle_items = make_items(self.subtitle_data, self.rp.subtitle_mode_var.get())
+            self.subtitle_layout_key = None
             if self.media_playing:
                 self.media_position = min(self.media_duration,
                     self.media_start_position + (time.perf_counter() - self.media_started_at))
@@ -261,7 +265,11 @@ class TypewriterProApp:
         draw = ImageDraw.Draw(image, "RGBA")
         preview_scale = pw / max(1, selected_size[0])
         base_font_size = int(28 + self.rp.f_size.get() * 1.02)
-        layout_word_items(self.subtitle_items, self.cur_font["path"], base_font_size, selected_size)
+        layout_key = (self.cur_font["path"], base_font_size, tuple(selected_size), len(self.subtitle_items),
+                      self.rp.subtitle_mode_var.get())
+        if self.subtitle_layout_key != layout_key:
+            layout_word_items(self.subtitle_items, self.cur_font["path"], base_font_size, selected_size)
+            self.subtitle_layout_key = layout_key
         try:
             font_size = max(10, int(base_font_size * preview_scale))
             active_rows = max((int(item.get("layout_rows", 1)) for item in self.subtitle_items
