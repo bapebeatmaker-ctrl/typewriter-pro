@@ -213,9 +213,11 @@ class TypewriterProApp:
     def _on_subtitle_mode_change(self, event=None):
         if self.subtitle_mode and self.subtitle_data is not None:
             self.subtitle_items = make_items(self.subtitle_data, self.rp.subtitle_mode_var.get())
-            self.media_position = 0.0
-            self.media_current_frame = self.media_preview_source
-            self._render_subtitle_frame(self.media_current_frame, self.media_position)
+            if self.media_playing:
+                self.media_position = min(self.media_duration,
+                    self.media_start_position + (time.perf_counter() - self.media_started_at))
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
             self.status.configure(text=f"Режим субтитров: {self.rp.subtitle_mode_var.get()}")
 
     def _subtitle_media_error(self, load_token, message):
@@ -529,8 +531,8 @@ class TypewriterProApp:
             return
         self.media_position = current
         self.status.configure(text=f"Воспроизведение: {current:.1f} / {self.media_duration:.1f} сек.")
-        if not self.media_has_video:
-            self._render_subtitle_frame(None, current)
+        self._render_subtitle_frame(self.media_current_frame if self.media_has_video else None,
+                                    current)
         self.root.after(30, lambda: self._media_playback_watchdog(token))
 
     def _media_audio_tick(self, token):
@@ -593,8 +595,6 @@ class TypewriterProApp:
         current = self.media_start_position + (time.perf_counter() - self.media_started_at)
         self.media_position = min(current, self.media_duration)
         self.media_current_frame = frame
-        self.status.configure(text=f"Воспроизведение: {self.media_position:.1f} / {self.media_duration:.1f} сек.")
-        self._render_subtitle_frame(frame, self.media_position)
 
     def _media_playback_finished(self, token):
         if token != self.media_token:
