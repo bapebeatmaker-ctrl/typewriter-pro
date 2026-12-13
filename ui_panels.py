@@ -145,6 +145,17 @@ class RightControlPanel(tk.Frame):
         cb_s.pack(fill="x", padx=10)
         cb_s.bind("<<ComboboxSelected>>", app._on_snd_change)
 
+        # Keyboard clicks are ON by default in auto-subtitles; this checkbox mutes them.
+        self.subtitle_mute_var = tk.BooleanVar(value=False)
+        self.subtitle_mute_check = tk.Checkbutton(
+            content, text="ОТКЛЮЧИТЬ ЗВУК КЛАВИАТУРЫ",
+            variable=self.subtitle_mute_var, bg="#253447", fg="#ffffff",
+            activeforeground="#ffffff", selectcolor="#0d0f12",
+            activebackground="#253447", font=("Arial", 9, "bold"),
+            wraplength=250, justify="left", anchor="w",
+            highlightthickness=1, highlightbackground="#38bdf8")
+        self.subtitle_mute_check.pack(fill="x", anchor="w", padx=10, pady=(5, 6))
+
         lbl("МОЙ ЗВУК")
         self.custom_sound_drop = tk.Frame(content, bg="#252a33", highlightbackground="#475569", highlightthickness=1, height=62)
         self.custom_sound_drop.pack(fill="x", padx=10, pady=(1, 0))
@@ -217,16 +228,7 @@ class RightControlPanel(tk.Frame):
                     state="readonly")
         self.subtitle_mode_box.pack(fill="x", padx=10, pady=(0, 1))
         self.subtitle_mode_box.bind("<<ComboboxSelected>>", app._on_subtitle_mode_change)
-        # Keyboard clicks are ON by default in auto-subtitles; this checkbox mutes them.
-        self.subtitle_mute_var = tk.BooleanVar(value=False)
-        self.subtitle_mute_check = tk.Checkbutton(
-            content, text="ОТКЛЮЧИТЬ ЗВУК КЛАВИАТУРЫ",
-            variable=self.subtitle_mute_var, bg="#253447", fg="#ffffff",
-            activeforeground="#ffffff", selectcolor="#0d0f12",
-            activebackground="#253447", font=("Arial", 9, "bold"),
-            wraplength=250, justify="left", anchor="w",
-            highlightthickness=1, highlightbackground="#38bdf8")
-        self.subtitle_mute_check.pack(fill="x", anchor="w", padx=10, pady=(5, 6))
+
 
         self.hum_var = tk.BooleanVar(value=True)
         tk.Checkbutton(content, text="Живой ритм человека (Humanize)", variable=self.hum_var, bg="#1c1f26", fg="white", selectcolor="#0d0f12", activebackground="#1c1f26").pack(anchor="w", padx=10, pady=(3, 0))
