@@ -504,6 +504,7 @@ class TypewriterProApp:
         self.play_btn.configure(text="■ ПАУЗА")
         sd.stop()
         sd.play(audio, self.media_sr, blocking=False, loop=False)
+        self.root.after(30, lambda: self._media_playback_watchdog(token))
         if self.media_has_video:
             selected_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
             preview_scale = min(480 / selected_size[0], 580 / selected_size[1])
@@ -512,7 +513,20 @@ class TypewriterProApp:
             threading.Thread(target=self._media_video_worker,
                              args=(token, start_at, preview_w, preview_h), daemon=True).start()
         else:
-            self._media_audio_tick(token)
+            pass
+
+    def _media_playback_watchdog(self, token):
+        if token != self.media_token or not self.media_playing:
+            return
+        current = self.media_start_position + (time.perf_counter() - self.media_started_at)
+        if current >= self.media_duration:
+            self._media_playback_finished(token)
+            return
+        self.media_position = current
+        self.status.configure(text=f"Воспроизведение: {current:.1f} / {self.media_duration:.1f} сек.")
+        if not self.media_has_video:
+            self._render_subtitle_frame(None, current)
+        self.root.after(30, lambda: self._media_playback_watchdog(token))
 
     def _media_audio_tick(self, token):
         if token != self.media_token or not self.media_playing:
@@ -564,12 +578,14 @@ class TypewriterProApp:
                 pass
             if proc is not None and self.media_proc is proc:
                 self.media_proc = None
-            if token == self.media_token:
-                self.root.after(0, lambda: self._media_playback_finished(token))
+            # Audio-clock watchdog owns end-of-playback; decoder EOF must not
+            # stop audio early when video and audio stream durations differ.
 
     def _media_video_tick(self, token, frame, current):
         if token != self.media_token or not self.media_playing:
             return
+        # Subtitle timing follows the audio clock, not the decoder frame counter.
+        current = self.media_start_position + (time.perf_counter() - self.media_started_at)
         self.media_position = min(current, self.media_duration)
         self.media_current_frame = frame
         self.status.configure(text=f"Воспроизведение: {self.media_position:.1f} / {self.media_duration:.1f} сек.")
@@ -607,10 +623,13 @@ class TypewriterProApp:
         path = filedialog.asksaveasfilename(parent=self.root, defaultextension=ext, filetypes=types)
         if not path:
             return
-        style = {"font_path": self.cur_font["path"], "font_size": int(self.rp.f_size.get()),
+        style = {"font_path": self.cur_font["path"], "font_size": int(28 + self.rp.f_size.get() * 1.02),
                  "text_color": self.text_col, "badge_color": self.badge_col,
-                 "badge_alpha": int(self.rp.b_alpha.get()), "stroke": int(self.rp.stroke_w.get())}
+                 "badge_alpha": int(self.rp.b_alpha.get()), "stroke": round(self.rp.stroke_w.get() * 0.08, 2)}
         items = [dict(item) for item in self.subtitle_items]
+        for item in items:
+            item["x"] = max(0.03, min(0.97, float(item.get("x", 0.5)) + self.subtitle_offset[0]))
+            item["y"] = max(0.03, min(0.97, float(item.get("y", 0.82)) + self.subtitle_offset[1]))
         output_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
         keyboard_audio = None
         if not self.rp.subtitle_mute_var.get():
@@ -925,7 +944,7 @@ class TypewriterProApp:
         cfg, txt = self._get_cfg(), self.text_str
         events, total_dur = build_typing_timeline(txt, cfg["speed"], cfg["humanize"])
         audio = build_synced_audio(events, total_dur, cfg["sound_idx"], cfg["custom_wav"], sr=48000)
-        self.playing = True; self.play_btn.configure(text="■ СТОП"); sd.play(audio, 48000); t0 = time.perf_counter()
+        self.playing = True; self.play_btn.configure(text="■ СТОП"); sd.play(audio, 48000, blocking=False, loop=False); t0 = time.perf_counter()
         def step():
             if not self.playing: return
             el = time.perf_counter() - t0
