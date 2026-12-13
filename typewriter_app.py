@@ -343,7 +343,7 @@ class TypewriterProApp:
         except Exception:
             font = ImageFont.load_default()
         draw = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
-        lines = self.text_str.split("\\n")
+        lines = self.text_str.split("\n")
         widths, heights = [], []
         for line in lines:
             box = draw.textbbox((0, 0), line if line else " ", font=font)
@@ -785,10 +785,10 @@ class TypewriterProApp:
             elif ks == "Down":
                 self._move_vert(1)
             elif ks == "Home":
-                nl = self.text_str.rfind("\\n", 0, self.cursor_idx)
+                nl = self.text_str.rfind("\n", 0, self.cursor_idx)
                 self.cursor_idx = 0 if nl == -1 else nl + 1
             elif ks == "End":
-                nl = self.text_str.find("\\n", self.cursor_idx)
+                nl = self.text_str.find("\n", self.cursor_idx)
                 self.cursor_idx = len(self.text_str) if nl == -1 else nl
             if not shift:
                 self.selection_anchor = None
@@ -809,7 +809,7 @@ class TypewriterProApp:
                 self._replace_selection("")
             return "break"
         if ks == "Return":
-            self._replace_selection("\\n")
+            self._replace_selection("\n")
             return "break"
         if e.char and ord(e.char) >= 32 and not (e.state & 0x0004):
             self._replace_selection(e.char)
@@ -864,7 +864,7 @@ class TypewriterProApp:
                 sfnt = ImageFont.truetype(cfg["font_path"], max(16, cfg["font_size"] * 2))
             except Exception:
                 sfnt = ImageFont.load_default()
-            lines = self.text_str.split("\\n")
+            lines = self.text_str.split("\n")
             heights, widths = [], []
             for line in lines:
                 bb = od.textbbox((0, 0), line if line else " ", font=sfnt)
