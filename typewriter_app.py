@@ -225,7 +225,8 @@ class TypewriterProApp:
                 ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
                 cmd = [ffmpeg, "-y", "-i", path, "-vn", "-ac", "2", "-ar", "48000",
                        "-c:a", "pcm_f32le", wav_path]
-                result = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+                result = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                                        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
                 if result.returncode != 0:
                     raise RuntimeError("Не удалось прочитать аудиодорожку.\n" + result.stderr[-1200:])
                 audio, sr = sf.read(wav_path, dtype="float32", always_2d=True)
@@ -641,7 +642,8 @@ class TypewriterProApp:
         proc = None
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    bufsize=10**7)
+                                    bufsize=10**7,
+                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             if token != self.media_token or not self.media_playing:
                 proc.terminate()
                 return
