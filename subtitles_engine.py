@@ -309,7 +309,7 @@ def _font(path, size):
     except Exception:
         return ImageFont.load_default()
 
-def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke):
+def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke, badge_idx=2):
     start, end = float(item["start"]), max(float(item["start"]) + 0.03, float(item["end"]))
     visible_until = max(end, float(item.get("visible_until", end)))
     if t < start or t > visible_until:
@@ -342,12 +342,56 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     cx = max(safe_x, min(canvas_size[0] - safe_x, cx))
     cy = max(safe_y, min(canvas_size[1] - safe_y, cy))
     x0, y0, x1, y1 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y, cx + tw // 2 + pad_x, cy + th // 2 + pad_y
-    if badge_alpha > 0:
-        draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
-                               fill=(*badge_rgb, int(255 * badge_alpha / 100)))
-    draw.multiline_text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
-                        fill=(*text_rgb, 255), spacing=max(2, font_size // 4),
-                        stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
+    if badge_idx == 6 and text:
+        # Newspaper-cutout treatment is also available in auto-subtitles.
+        import random
+        from font_engine import scan_bilingual_fonts
+        pool = [entry["path"] for entry in scan_bilingual_fonts()]
+        if not pool:
+            pool = [font]
+        rng = random.Random((hash(text) ^ int(start * 1000)) & 0xFFFFFFFF)
+        palette = [
+            ((228, 30, 99), (255, 255, 255)), ((245, 240, 228), (22, 22, 24)),
+            ((37, 99, 235), (255, 255, 255)), ((250, 204, 21), (20, 20, 22)),
+            ((24, 24, 27), (255, 255, 255)), ((220, 38, 38), (250, 204, 21))
+        ]
+        char_widths = []
+        tiles = []
+        for char in text:
+            if char.isspace():
+                char_widths.append(max(4, font_size // 3))
+                tiles.append(None)
+                continue
+            try:
+                letter_font = ImageFont.truetype(rng.choice(pool), max(10, int(font_size * rng.uniform(.92, 1.12))))
+            except Exception:
+                letter_font = f
+            bg, fg = rng.choice(palette)
+            bb = draw.textbbox((0, 0), char, font=letter_font)
+            cw = max(font_size, bb[2] - bb[0] + font_size // 3)
+            ch = max(font_size + 4, bb[3] - bb[1] + font_size // 4)
+            tile = Image.new("RGBA", (cw, ch), (*bg, 255))
+            td = ImageDraw.Draw(tile)
+            td.text(((cw - (bb[2]-bb[0]))//2 - bb[0], (ch-(bb[3]-bb[1]))//2 - bb[1]),
+                    char, font=letter_font, fill=(*fg, 255))
+            tiles.append(tile)
+            char_widths.append(cw + 2)
+        total_w = sum(char_widths)
+        cursor_x = max(0, min(canvas_size[0] - total_w, cx - total_w // 2))
+        top_y = max(0, min(canvas_size[1] - font_size * 2, cy - font_size // 2))
+        target = draw._image
+        for tile, advance in zip(tiles, char_widths):
+            if tile is not None:
+                rotated = tile.rotate(rng.uniform(-5.0, 5.0), expand=True, resample=Image.Resampling.BICUBIC)
+                target.alpha_composite(rotated, (int(cursor_x), int(top_y + rng.randint(-2, 2))))
+            cursor_x += advance
+    else:
+        if badge_alpha > 0:
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
+                                   fill=(*badge_rgb, int(255 * badge_alpha / 100)))
+        draw.multiline_text((cx - tw // 2 - box[0], cy - th // 2 - box[1]), text, font=f,
+                            fill=(*text_rgb, 255), spacing=max(2, font_size // 4),
+                            stroke_width=stroke, stroke_fill=(0, 0, 0, 255))
 
 def export_subtitles(input_path, output_path, items, duration, style,
                      progress=None, output_size=None, keyboard_audio=None):
@@ -410,7 +454,7 @@ def export_subtitles(input_path, output_path, items, duration, style,
             for item in items:
                 _draw_item(draw, item, t, (width, height), style["font_path"],
                            style["font_size"], style["text_color"], style["badge_color"],
-                           style["badge_alpha"], style["stroke"])
+                           style["badge_alpha"], style["stroke"], style.get("badge_idx", 2))
             process.stdin.write(image.tobytes())
             if frame_no % max(1, fps * 2) == 0:
                 progress(int(10 + 85 * frame_no / total), "Рендерю субтитры…")
