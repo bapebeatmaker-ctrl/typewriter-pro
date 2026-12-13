@@ -25,8 +25,9 @@ class TypewriterProApp:
         self.root.app_ref = self
         self.root.title("TYPEWRITER PRO — Кириллица / Латиница + Синхронный Звук")
         self.root.geometry("1160x760")
+        self.root.minsize(1160, 480)
         self.root.configure(bg="#13151a")
-        self.root.resizable(False, False)
+        self.root.resizable(False, True)
         self.fonts = scan_bilingual_fonts() or [{"name": "Arial", "path": "arial.ttf", "cat": "Все"}]
         self.cur_font = self.fonts[0]
         self.text_str = ""
@@ -76,12 +77,26 @@ class TypewriterProApp:
         self._update_preview()
 
     def _build_ui(self):
-        left = tk.Frame(self.root, bg="#1c1f26")
-        left.place(x=14, y=14, width=264, height=732)
+        # The complete workspace scrolls vertically; font and settings areas
+        # also retain their own independent scrollbars.
+        outer = tk.Frame(self.root, bg="#13151a")
+        outer.pack(fill="both", expand=True)
+        self.main_canvas = tk.Canvas(outer, bg="#13151a", highlightthickness=0)
+        main_scroll = tk.Scrollbar(outer, orient="vertical", command=self.main_canvas.yview)
+        self.main_canvas.configure(yscrollcommand=main_scroll.set)
+        main_scroll.pack(side="right", fill="y")
+        self.main_canvas.pack(side="left", fill="both", expand=True)
+        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=900)
+        content.pack_propagate(False)
+        self.main_window = self.main_canvas.create_window((0, 0), window=content, anchor="nw")
+        self.main_canvas.configure(scrollregion=(0, 0, 1160, 900))
+        self.main_canvas.bind_all("<MouseWheel>", self._on_workspace_wheel, add="+")
+        left = tk.Frame(content, bg="#1c1f26")
+        left.place(x=14, y=14, width=264, height=872)
         tk.Label(left, text="ШРИФТЫ (RU + EN)", bg="#1c1f26", fg="#94a3b8", font=("Arial", 10, "bold")).pack(anchor="w", padx=10, pady=(10, 2))
         self.picker = VisualFontPicker(left, self.fonts, self._set_font)
         self.picker.pack(fill="both", expand=True)
-        mid = tk.Frame(self.root, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
+        mid = tk.Frame(content, bg="#181b22", highlightbackground="#2e3440", highlightthickness=2)
         self.mid_frame = mid
         mid.place(x=288, y=14, width=540, height=630)
         # The preview canvas is the typing surface; no separate text field.
@@ -105,7 +120,7 @@ class TypewriterProApp:
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
-        bot = tk.Frame(self.root, bg="#1c1f26")
+        bot = tk.Frame(content, bg="#1c1f26")
         bot.place(x=288, y=654, width=540, height=92)
         self.play_btn = tk.Button(bot, text="▶ PLAY СО ЗВУКОМ", bg="#3b82f6", fg="white", font=("Arial", 10, "bold"), relief="flat", cursor="hand2", command=self.toggle_play)
         self.play_btn.place(x=12, y=12, width=195, height=38)
@@ -114,8 +129,39 @@ class TypewriterProApp:
         self.save_btn.place(x=350, y=12, width=178, height=38)
         self.status = tk.Label(bot, text="Наведи курсор на экран и печатай · Ctrl+V — вставить", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
-        self.rp = RightControlPanel(self.root, self)
-        self.rp.place(x=842, y=14, width=304, height=732)
+        self.rp = RightControlPanel(content, self)
+        self.rp.place(x=842, y=14, width=304, height=872)
+
+
+    def _on_workspace_wheel(self, event):
+        # Route the wheel to the nested font/settings lists when the pointer
+        # is over them; otherwise scroll the whole workspace.
+        widget = self.root.winfo_containing(event.x_root, event.y_root)
+        current = widget
+        in_fonts = False
+        in_settings = False
+        while current is not None:
+            if current == self.picker.canvas:
+                in_fonts = True
+                break
+            if current == self.rp.panel_canvas:
+                in_settings = True
+                break
+            parent_name = current.winfo_parent()
+            if not parent_name:
+                break
+            try:
+                current = current.nametowidget(parent_name)
+            except Exception:
+                break
+        delta = int(-event.delta / 120)
+        if in_fonts:
+            self.picker.canvas.yview_scroll(delta, "units")
+        elif in_settings:
+            self.rp.panel_canvas.yview_scroll(delta, "units")
+        else:
+            self.main_canvas.yview_scroll(delta, "units")
+        return "break"
 
     def open_auto_subtitles(self):
         self.status.configure(text="Автосубтитры теперь работают прямо на главном экране")
