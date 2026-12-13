@@ -58,12 +58,17 @@ class VisualFontPicker(tk.Frame):
         items = self.all_fonts if cat in (FONT_CATS[0], RANSOM_LABEL) else [f for f in self.all_fonts if f["cat"] == cat]
         self.font_items = list(items)
         self.font_buttons = []
-        self.selected_index = 0
+        app = getattr(self.winfo_toplevel(), "app_ref", None)
+        current_path = getattr(app, "cur_font", {}).get("path") if app else None
+        self.selected_index = next((i for i, item in enumerate(self.font_items)
+                                    if item.get("path") == current_path), 0)
         for index, f_info in enumerate(self.font_items):
             img = render_font_badge(f_info, width=255, height=34)
             self.badges.append(img)
             btn = tk.Button(self.inner, image=img, bg="#20232a", activebackground="#3b82f6",
                             relief="flat", bd=0, cursor="hand2",
+                            highlightthickness=0, highlightbackground="#38bdf8",
+                            highlightcolor="#38bdf8",
                             command=lambda i=index: self._choose_index(i))
             btn.pack(fill="x", pady=1)
             btn.bind("<Up>", self._key_up)
@@ -71,19 +76,31 @@ class VisualFontPicker(tk.Frame):
             btn.bind("<Right>", self._to_editor)
             self.font_buttons.append(btn)
         if self.font_buttons:
-            self.font_buttons[0].configure(highlightthickness=1, highlightbackground="#38bdf8")
+            self._show_selected_font()
     
     def _choose_index(self, index):
         if not self.font_buttons:
             return
         index = max(0, min(len(self.font_buttons) - 1, index))
         self.selected_index = index
-        for i, button in enumerate(self.font_buttons):
-            button.configure(highlightthickness=1 if i == index else 0,
-                             highlightbackground="#38bdf8")
+        self._show_selected_font()
         self.on_select(self.font_items[index])
         self.font_buttons[index].focus_set()
-        self.canvas.yview_moveto(max(0, index / max(1, len(self.font_buttons))))
+        self.update_idletasks()
+        self.canvas.yview_moveto(
+            max(0.0, min(1.0, self.font_buttons[index].winfo_y() /
+                         max(1, self.inner.winfo_height())))
+        )
+
+    def _show_selected_font(self):
+        for i, button in enumerate(self.font_buttons):
+            selected = i == self.selected_index
+            button.configure(
+                highlightthickness=2 if selected else 0,
+                highlightbackground="#38bdf8",
+                highlightcolor="#38bdf8",
+                bg="#26384d" if selected else "#20232a"
+            )
 
     def _key_up(self, event=None):
         self._choose_index(self.selected_index - 1)
