@@ -3,6 +3,7 @@ import sys
 import random
 import tempfile
 import subprocess
+from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 import soundfile as sf
 import imageio_ffmpeg
@@ -50,7 +51,7 @@ def build_typing_timeline(text, speed_pct, humanize=True):
         t += max(0.018, step)
     return events, t + 1.4
 
-@__import__("functools").lru_cache(maxsize=4)
+@lru_cache(maxsize=4)
 def _get_font_pool(fallback_path):
     # Ransom-note tiles must use fonts that actually contain Cyrillic and Latin.
     try:
