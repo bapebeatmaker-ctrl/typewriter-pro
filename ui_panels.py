@@ -48,6 +48,11 @@ class PercentControl(tk.Frame):
         self.entry.bind("<FocusOut>", self._commit)
         self.entry.bind("<KeyRelease>", self._typed)
         self.entry.bind("<FocusIn>", lambda e: self.entry.select_range(0, "end"))
+        for widget in (self, shell, arrows, *arrows.winfo_children()):
+            widget.bind("<MouseWheel>", self._wheel)
+            widget.bind("<ButtonPress-1>", self._press, add="+")
+            widget.bind("<B1-Motion>", self._drag)
+            widget.bind("<ButtonRelease-1>", self._release)
 
     def get(self):
         return self.value
@@ -191,6 +196,8 @@ class RightControlPanel(tk.Frame):
         cb_s.pack(fill="x", padx=10)
         cb_s.bind("<<ComboboxSelected>>", app._on_snd_change)
         cb_s.bind("<KeyRelease>", lambda e: app.root.after_idle(app._preview_selected_sound))
+        cb_s.bind("<Return>", app._commit_snd_selection)
+        cb_s.bind("<KP_Enter>", app._commit_snd_selection)
 
         # Keyboard clicks are ON by default in auto-subtitles; this checkbox mutes them.
         self.subtitle_mute_var = tk.BooleanVar(value=False)
