@@ -91,14 +91,9 @@ class TypewriterProApp:
         self.canvas.bind("<Key>", self._on_key_type)
         self.canvas.bind("<Control-v>", self._paste_from_clipboard)
         self.canvas.bind("<Control-V>", self._paste_from_clipboard)
+        # Letter shortcuts are handled by physical key code, not keysym.
+        # This makes Ctrl+A/C/V/X/Z/Y work with both English and Russian layouts.
         editor_shortcuts = {
-            "<Control-v>": self._paste_from_clipboard, "<Control-V>": self._paste_from_clipboard,
-            "<Control-c>": self._copy_selection, "<Control-C>": self._copy_selection,
-            "<Control-x>": self._cut_selection, "<Control-X>": self._cut_selection,
-            "<Control-a>": self._select_all, "<Control-A>": self._select_all,
-            "<Control-z>": self._undo, "<Control-Z>": self._undo,
-            "<Control-y>": self._redo, "<Control-Y>": self._redo,
-            "<Control-Shift-z>": self._redo, "<Control-Shift-Z>": self._redo,
             "<Control-Insert>": self._copy_selection,
             "<Shift-Insert>": self._paste_from_clipboard,
             "<Shift-Delete>": self._cut_selection,
@@ -106,6 +101,7 @@ class TypewriterProApp:
         for sequence, handler in editor_shortcuts.items():
             self.canvas.bind(sequence, handler)
             self.root.bind_all(sequence, handler)
+        self.root.bind_all("<Control-KeyPress>", self._layout_independent_shortcut, add="+")
         self.canvas.bind("<Button-1>", self._media_drag_start)
         self.canvas.bind("<B1-Motion>", self._media_drag_move)
         self.canvas.bind("<ButtonRelease-1>", self._media_drag_end)
@@ -819,6 +815,36 @@ class TypewriterProApp:
         if not self.text_str:
             self.ransom_seed = random.randint(1, 9999999)
         self._update_preview()
+
+    def _layout_independent_shortcut(self, event):
+        """Handle Ctrl letter shortcuts regardless of active keyboard layout."""
+        if self.playing or self.subtitle_mode:
+            return "break"
+        # Windows virtual-key codes identify the physical Latin letter key
+        # even when the active layout produces a Cyrillic keysym.
+        vk_map = {
+            65: self._select_all,   # A / Ф
+            67: self._copy_selection, # C / С
+            86: self._paste_from_clipboard, # V / М
+            88: self._cut_selection, # X / Ч
+            90: self._undo,         # Z / Я
+            89: self._redo,         # Y / Н
+        }
+        handler = vk_map.get(getattr(event, "keycode", None))
+        if handler is None:
+            # Fallback for Tk builds that report a layout-dependent keycode.
+            keysym_map = {
+                "a": self._select_all, "ф": self._select_all,
+                "c": self._copy_selection, "с": self._copy_selection,
+                "v": self._paste_from_clipboard, "м": self._paste_from_clipboard,
+                "x": self._cut_selection, "ч": self._cut_selection,
+                "z": self._undo, "я": self._undo,
+                "y": self._redo, "н": self._redo,
+            }
+            handler = keysym_map.get(str(getattr(event, "keysym", "")).lower())
+        if handler is None:
+            return None
+        return handler(event)
 
     def _copy_selection(self, event=None):
         selected = self._selection_range()
