@@ -197,7 +197,8 @@ class TypewriterProApp:
         self.media_audio = np.ascontiguousarray(audio, dtype=np.float32)
         self.media_position = 0.0
         self.subtitle_data = data
-        self.subtitle_items = items
+        # Apply the mode currently selected in the UI, not the value captured when loading began.
+        self.subtitle_items = make_items(data, self.rp.subtitle_mode_var.get())
         self.save_btn.configure(text="СОХРАНИТЬ MP4" if has_video else "СОХРАНИТЬ MOV (АЛЬФА)")
         self.status.configure(text=f"Готово: {len(items)} объектов · {self.media_duration:.1f} сек. Нажми PLAY")
         self._update_preview()
