@@ -1,5 +1,6 @@
 import os
 import sys
+from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
@@ -17,9 +18,9 @@ def _get_bundled_dir():
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(base, "bundled_fonts")
 
-def _supports_ru_en(font_path):
+def _supports_ru_en(font_path, index=0):
     try:
-        f = ImageFont.truetype(font_path, 24)
+        f = ImageFont.truetype(font_path, 24, index=index)
         im_ru = Image.new("L", (40, 30), 0)
         ImageDraw.Draw(im_ru).text((2, 2), "Ж", font=f, fill=255)
         im_en = Image.new("L", (40, 30), 0)
@@ -49,8 +50,7 @@ def _classify_font(name_low):
     return "Динамические и ударные"
 
 def _font_files():
-    """Find bundled, system-wide and per-user Windows font files."""
-    windows = os.environ.get("WINDIR", "C:\\Windows")
+    windows = os.environ.get("WINDIR", r"C:\Windows")
     folders = [
         _get_bundled_dir(),
         os.path.join(windows, "Fonts"),
@@ -66,8 +66,6 @@ def _font_files():
                         paths.add(os.path.abspath(os.path.join(folder, filename)))
             except OSError:
                 pass
-
-    # Include fonts registered by Windows even when stored outside Fonts folders.
     if sys.platform == "win32":
         try:
             import winreg
@@ -97,44 +95,45 @@ def _font_files():
             pass
     return sorted(paths, key=lambda p: os.path.basename(p).casefold())
 
+@lru_cache(maxsize=1)
 def scan_bilingual_fonts():
-    """List every readable installed font; do not filter out fonts without Cyrillic."""
     found = []
     for path in _font_files():
-        # A TTC file may contain several separate font faces.
         for face_index in range(32):
             try:
                 font = ImageFont.truetype(path, 20, index=face_index)
                 family, style = font.getname()
                 label = family + (" (" + style + ")" if style and style.lower() != "regular" else "")
-                found.append({
-                    "name": label,
-                    "path": path,
-                    "index": face_index,
-                    "cat": _classify_font(label.lower()),
-                })
+                found.append({"name": label, "path": path, "index": face_index,
+                              "cat": _classify_font(label.lower())})
             except Exception:
                 break
-    # Remove duplicate registrations of the same family/style, keeping first path.
     unique = {}
     for item in found:
         unique.setdefault(item["name"].casefold(), item)
     return sorted(unique.values(), key=lambda item: item["name"].casefold())
 
+@lru_cache(maxsize=1)
+def scan_ransom_fonts():
+    """Только шрифты с реальной кириллицей+латиницей — для газетных вырезок."""
+    pool, seen = [], set()
+    for entry in scan_bilingual_fonts():
+        key = (entry["path"], entry.get("index", 0))
+        if key in seen:
+            continue
+        seen.add(key)
+        if _supports_ru_en(entry["path"], entry.get("index", 0)):
+            pool.append(entry["path"])
+    return tuple(pool)
+
 def render_font_badge(font_info, width=250, height=34):
-    """Render a font preview safely; a damaged font must never stop the picker."""
     im = Image.new("RGBA", (width, height), (32, 35, 42, 255))
     draw = ImageDraw.Draw(im)
     label = str(font_info.get("name", "Unknown font"))[:24]
     try:
-        preview_font = ImageFont.truetype(
-            font_info["path"], 17, index=font_info.get("index", 0)
-        )
+        preview_font = ImageFont.truetype(font_info["path"], 17, index=font_info.get("index", 0))
         draw.text((10, 6), label, font=preview_font, fill=(240, 244, 248, 255))
     except Exception:
-        # Some Windows fonts can be opened but fail later inside Pillow's
-        # FreeType renderer ("invalid reference"). Retry with a known system
-        # font, not the failing face.
         fallback_paths = [
             os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arial.ttf"),
             os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "segoeui.ttf"),
@@ -145,21 +144,15 @@ def render_font_badge(font_info, width=250, height=34):
                 if not os.path.isfile(fallback_path):
                     continue
                 fallback_font = ImageFont.truetype(fallback_path, 15)
-                draw.text((10, 7), label, font=fallback_font,
-                          fill=(240, 244, 248, 255))
+                draw.text((10, 7), label, font=fallback_font, fill=(240, 244, 248, 255))
                 rendered = True
                 break
             except Exception:
                 continue
         if not rendered:
-            # Pillow's built-in font is the final safety net. Restrict its
-            # text to printable ASCII so unsupported glyphs cannot crash it.
             safe_label = label.encode("ascii", "replace").decode("ascii")
             try:
-                draw.text((10, 7), safe_label, font=ImageFont.load_default(),
-                          fill=(240, 244, 248, 255))
+                draw.text((10, 7), safe_label, font=ImageFont.load_default(), fill=(240, 244, 248, 255))
             except Exception:
-                draw.text((10, 7), "Font preview unavailable",
-                          font=ImageFont.load_default(),
-                          fill=(240, 244, 248, 255))
+                draw.text((10, 7), "Font preview unavailable", font=ImageFont.load_default(), fill=(240, 244, 248, 255))
     return ImageTk.PhotoImage(im)
