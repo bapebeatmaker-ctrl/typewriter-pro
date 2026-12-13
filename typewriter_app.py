@@ -152,6 +152,11 @@ class TypewriterProApp:
         self.subtitle_path = path
         self.subtitle_items = []
         self.subtitle_data = None
+        self.subtitle_offset = [0.0, 0.0]
+        self.subtitle_layout_key = None
+        self.subtitle_drag_start = None
+        self.subtitle_drag_offset = None
+        self.subtitle_guides = None
         self.media_audio = None
         self.media_position = 0.0
         self.media_current_frame = None
@@ -964,22 +969,34 @@ class TypewriterProApp:
         return "break"
 
     def randomize_all(self):
+        was_typing = self.playing
+        was_media_playing = self.media_playing
+        if was_typing:
+            self.playing = False
+            sd.stop()
+        if was_media_playing:
+            self._toggle_media_play()  # Pause at the current audio-clock position before changing sound.
+
         self.ransom_seed = random.randint(1, 9999999)
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
         self.cur_font = random.choice(self.fonts)
         self.rp.badge_var.set(random.choice(BADGE_STYLES))
         self.rp.snd_var.set(random.choice(SOUND_PROFILES[:-1]))
-        self.custom_sound_active = False
         self.rp.speed_sl.set(random.randint(35, 85))
         self.text_col = random.choice([(255, 255, 255), (255, 230, 0), (56, 189, 248)])
         self.badge_col = random.choice([(220, 38, 38), (15, 23, 42), (37, 99, 235), (124, 58, 237), (16, 185, 129)])
         self.rp.text_color_swatch.configure(bg=self._hex_color(self.text_col))
         self.rp.badge_color_swatch.configure(bg=self._hex_color(self.badge_col))
-        self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()}"); self._update_preview()
+        self.status.configure(text=f"Рандом #{self.ransom_seed % 1000}: {self.rp.badge_var.get()} · {self.rp.snd_var.get()}")
+        self._update_preview()
+
         if self.subtitle_mode:
+            if was_media_playing:
+                self._toggle_media_play()  # Resume with the newly selected sound profile.
             return
-        if not self.playing: self.toggle_play()
+        self.playing = False
+        self.toggle_play()
 
     def _get_cfg(self):
         w, h = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
