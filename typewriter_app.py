@@ -666,7 +666,8 @@ class TypewriterProApp:
             return
         style = {"font_path": self.cur_font["path"], "font_size": int(28 + self.rp.f_size.get() * 1.02),
                  "text_color": self.text_col, "badge_color": self.badge_col,
-                 "badge_alpha": int(self.rp.b_alpha.get()), "stroke": int(round(self.rp.stroke_w.get() * 0.08))}
+                 "badge_alpha": int(self.rp.b_alpha.get()), "stroke": int(round(self.rp.stroke_w.get() * 0.08)),
+                 "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get())}
         items = [dict(item) for item in self.subtitle_items]
         output_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
         layout_word_items(items, self.cur_font["path"], style["font_size"], output_size)
