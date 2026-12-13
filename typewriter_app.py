@@ -262,6 +262,12 @@ class TypewriterProApp:
         preview_scale = pw / max(1, selected_size[0])
         try:
             font_size = max(10, int((28 + self.rp.f_size.get() * 1.02) * preview_scale))
+            active_rows = max((int(item.get("layout_rows", 1)) for item in self.subtitle_items
+                if float(item.get("start", 0.0)) <= current_time <=
+                   max(float(item.get("end", 0.0)), float(item.get("visible_until", 0.0)))), default=1)
+            if active_rows > 1:
+                row_step = min(0.085, 0.80 / max(1, active_rows - 1))
+                font_size = min(font_size, max(10, int(ph * row_step * 0.72)))
             font = ImageFont.truetype(self.cur_font["path"], font_size)
         except Exception:
             font = ImageFont.load_default()
