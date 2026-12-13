@@ -46,7 +46,7 @@ class VisualFontPicker(tk.Frame):
         self.badges.clear()
         cat = self.cat_var.get()
         items = self.all_fonts if cat in (FONT_CATS[0], RANSOM_LABEL) else [f for f in self.all_fonts if f["cat"] == cat]
-        for f_info in items[:90]:
+        for f_info in items:
             img = render_font_badge(f_info, width=255, height=34)
             self.badges.append(img)
             btn = tk.Button(self.inner, image=img, bg="#20232a", activebackground="#3b82f6",
