@@ -50,17 +50,14 @@ def build_typing_timeline(text, speed_pct, humanize=True):
         t += max(0.018, step)
     return events, t + 1.4
 
+@__import__("functools").lru_cache(maxsize=4)
 def _get_font_pool(fallback_path):
-    pool = []
-    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-    b_dir = os.path.join(base, "bundled_fonts")
-    if os.path.isdir(b_dir):
-        pool += [os.path.join(b_dir, f) for f in os.listdir(b_dir) if f.lower().endswith((".ttf", ".otf"))]
-    w_dir = os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts")
-    for fn in ["impact.ttf", "arialbd.ttf", "georgiaz.ttf", "timesbd.ttf", "comicbd.ttf", "trebucbd.ttf", "courbd.ttf"]:
-        p = os.path.join(w_dir, fn)
-        if os.path.exists(p):
-            pool.append(p)
+    # Ransom-note tiles must use fonts that actually contain Cyrillic and Latin.
+    try:
+        from font_engine import scan_bilingual_fonts
+        pool = [entry["path"] for entry in scan_bilingual_fonts()]
+    except Exception:
+        pool = []
     return pool if pool else [fallback_path]
 
 def _render_ransom_note(canvas, W, H, lines, font_path, font_size, badge_alpha, seed=888):
