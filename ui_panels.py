@@ -113,7 +113,12 @@ class PercentControl(tk.Frame):
     def _commit(self, event=None):
         raw = self.entry.get().strip()
         if raw.isdigit():
-            self.set(int(raw))
+            new_value = max(0, min(100, int(raw)))
+            changed = new_value != self.value
+            self.value = new_value
+            self._write_value()
+            if changed and self.command:
+                self.command(str(self.value))
         else:
             self._write_value()
         return "break"
@@ -127,7 +132,7 @@ class PercentControl(tk.Frame):
 
     def _next(self, event=None):
         self._commit()
-        controls = self.master.master._percent_controls
+        controls = self.controls
         index = controls.index(self)
         controls[(index + 1) % len(controls)].entry.focus_set()
         return "break"
