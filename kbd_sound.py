@@ -195,6 +195,15 @@ def _load_any_sound(path, sr=48000):
     return _load_custom_sound(path, sr, os.path.getmtime(path))
 
 
+def preview_profile(profile_idx, sr=48000):
+    """Return one short real keypress from the selected built-in recording."""
+    samples = _load_profile_samples(int(profile_idx), int(sr))
+    if not samples:
+        return None
+    clip = samples[0]
+    return np.asarray(clip[:int(sr * 0.18)], dtype=np.float32).copy()
+
+
 def build_synced_audio(events, total_dur, profile_idx, custom_wav=None, sr=48000):
     n_samples = max(sr, int(total_dur * sr) + sr // 2)
     stereo = np.zeros((n_samples, 2), dtype=np.float32)
