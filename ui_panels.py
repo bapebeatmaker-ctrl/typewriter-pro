@@ -83,10 +83,7 @@ class RightControlPanel(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg="#1c1f26")
         self.app = app
-
-    def _on_panel_wheel(self, event):
-        self.panel_canvas.yview_scroll(int(-event.delta / 120), "units")
-        return "break"
+ 
         # Scrollable panel keeps every control reachable on the fixed-size window.
         shell = tk.Frame(self, bg="#1c1f26")
         shell.pack(fill="both", expand=True)
@@ -101,7 +98,6 @@ class RightControlPanel(tk.Frame):
             scrollregion=self.panel_canvas.bbox("all")))
         self.panel_canvas.bind("<Configure>", lambda e: self.panel_canvas.itemconfigure(
             self.panel_window, width=e.width))
-        self.panel_canvas.bind("<MouseWheel>", self._on_panel_wheel)
         self.ratios = {"9:16 (Shorts 1080x1920)": (1080, 1920), "16:9 (FullHD 1920x1080)": (1920, 1080), "1:1 (Квадрат 1080x1080)": (1080, 1080)}
 
         def lbl(t):
