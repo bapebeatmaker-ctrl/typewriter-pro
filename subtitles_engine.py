@@ -239,6 +239,49 @@ def make_items(data, mode):
         items.sort(key=lambda item: (float(item["start"]), float(item["end"])))
     return items
 
+def layout_word_items(items, font_path, font_size, canvas_size):
+    """Reflow timed words using actual font metrics, so boxes never rely on guesses."""
+    try:
+        font = ImageFont.truetype(font_path, max(10, int(font_size)))
+    except Exception:
+        font = ImageFont.load_default()
+    probe = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
+    canvas_w, canvas_h = canvas_size
+    groups = {}
+    for item in items:
+        if item.get("mode") in ("Буквы по времени", "Каждое слово сразу"):
+            groups.setdefault(item.get("segment", 0), []).append(item)
+    for group in groups.values():
+        group.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
+        rows, row, used = [], [], 0.0
+        gap = 0.035
+        max_width = 0.88
+        for item in group:
+            word = str(item.get("text", ""))
+            measured = probe.textlength(word, font=font) / max(1, canvas_w)
+            word_width = min(0.78, max(0.045, measured + 0.012))
+            needed = word_width if not row else word_width + gap
+            if row and used + needed > max_width:
+                rows.append(row)
+                row, used, needed = [], 0.0, word_width
+            row.append((item, word_width))
+            used += needed
+        if row:
+            rows.append(row)
+        row_step = min(0.085, 0.80 / max(1, len(rows) - 1))
+        first_y = 0.5 - (len(rows) - 1) * row_step / 2.0
+        for row_index, row_items in enumerate(rows):
+            line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
+            cursor = 0.5 - line_width / 2.0
+            y = first_y + row_index * row_step
+            for item, word_width in row_items:
+                item["x"] = cursor + word_width / 2.0
+                item["y"] = y
+                item["layout_rows"] = len(rows)
+                cursor += word_width + gap
+    return items
+
+
 def wrap_text_to_width(text, font, max_width, draw):
     """Wrap phrase subtitles by measured font width, preserving real spaces."""
     lines = []
