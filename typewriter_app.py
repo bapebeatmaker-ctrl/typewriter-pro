@@ -43,6 +43,7 @@ class TypewriterProApp:
         self.selected_sound_profile = SOUND_PROFILES[0]
         self._sound_keyboard_navigation = False
         self._sound_preview_job = None
+        self._sound_preview_seconds = 0.25
         self.subtitle_window = None
         self.subtitle_mode = False
         self.subtitle_path = None
@@ -795,10 +796,10 @@ class TypewriterProApp:
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
         self.status.configure(text="Звук клавиатуры выбран")
-        self._preview_selected_sound()
+        self._preview_selected_sound(seconds=0.5)
         return "break"
 
-    def _preview_selected_sound(self, event=None):
+    def _preview_selected_sound(self, event=None, seconds=0.25):
         if not hasattr(self, "rp"):
             return
         if self._sound_preview_job is not None:
@@ -806,7 +807,8 @@ class TypewriterProApp:
                 self.root.after_cancel(self._sound_preview_job)
             except Exception:
                 pass
-        self._sound_preview_job = self.root.after(90, self._play_sound_preview)
+        self._sound_preview_seconds = seconds
+        self._sound_preview_job = self.root.after(60, self._play_sound_preview)
 
     def _play_sound_preview(self):
         self._sound_preview_job = None
@@ -814,7 +816,8 @@ class TypewriterProApp:
             name = self.rp.snd_var.get()
             if name not in SOUND_PROFILES:
                 return
-            sample = preview_profile(SOUND_PROFILES.index(name), sr=48000)
+            sample = preview_profile(SOUND_PROFILES.index(name), sr=48000,
+                                     seconds=self._sound_preview_seconds)
             if sample is not None and len(sample):
                 sd.stop()
                 sd.play(sample, 48000, blocking=False)
