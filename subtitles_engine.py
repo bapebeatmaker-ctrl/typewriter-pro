@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 from io import BytesIO
 
+import numpy as np
 import soundfile as sf
 import imageio_ffmpeg
 from PIL import Image, ImageDraw, ImageFont
@@ -421,17 +422,65 @@ def _font(path, size):
 
 @lru_cache(maxsize=1)
 def _subtitle_ransom_font_pool():
+    # Пул хранит (путь, face_index): у .ttc кириллица может быть только в одной из граней.
     try:
         from font_engine import scan_bilingual_fonts
-        return tuple(entry["path"] for entry in scan_bilingual_fonts())
+        return tuple((entry["path"], int(entry.get("index", 0))) for entry in scan_bilingual_fonts())
     except Exception:
         return ()
+
+@lru_cache(maxsize=8192)
+def _font_covers(path, index, char):
+    """Реальная проверка глифа: сравниваем растр буквы с растром заведомо отсутствующего символа."""
+    try:
+        f = ImageFont.truetype(path, 24, index=index)
+        im_char = Image.new("L", (64, 64), 0)
+        ImageDraw.Draw(im_char).text((4, 4), char, font=f, fill=255)
+        im_missing = Image.new("L", (64, 64), 0)
+        ImageDraw.Draw(im_missing).text((4, 4), "\uffff", font=f, fill=255)
+        a = np.asarray(im_char)
+        b = np.asarray(im_missing)
+        if int(a.sum()) < 20:
+            return False
+        return not np.array_equal(a, b)
+    except Exception:
+        return False
+
+def _pick_letter_font(rng, pool, fallback_font, char, size):
+    """Выбирает шрифт, в котором буква РЕАЛЬНО есть. Никаких квадратов-пустышек."""
+    if pool:
+        first = rng.randrange(len(pool))
+        path, index = pool[first]
+        if _font_covers(path, index, char):
+            try:
+                return ImageFont.truetype(path, size, index=index)
+            except Exception:
+                pass
+        order = list(range(len(pool)))
+        rng.shuffle(order)
+        for i in order:
+            path, index = pool[i]
+            if _font_covers(path, index, char):
+                try:
+                    return ImageFont.truetype(path, size, index=index)
+                except Exception:
+                    continue
+    fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    for name in ("arial.ttf", "arialbd.ttf", "georgia.ttf", "times.ttf", "verdana.ttf",
+                 "tahoma.ttf", "cour.ttf", "trebuc.ttf", "comic.ttf", "impact.ttf"):
+        path = os.path.join(fonts_dir, name)
+        if os.path.isfile(path) and _font_covers(path, 0, char):
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+    return _font(fallback_font, size)
 
 @lru_cache(maxsize=192)
 def _ransom_tiles(text, start_ms, font_size, badge_alpha, fallback_font):
     """Газетные вырезки: стабильные для всего слова, кэш + суперсэмплинг 2x.
     Буква НЕ меняет шрифт/цвет/поворот при появлении следующих букв — каши больше нет."""
-    pool = _subtitle_ransom_font_pool() or (fallback_font,)
+    pool = _subtitle_ransom_font_pool()
     seed = (zlib.crc32(str(text).encode("utf-8", "replace")) ^ (int(start_ms) & 0xFFFFFFFF)) & 0xFFFFFFFF
     rng = random.Random(seed)
     palette = [
@@ -448,10 +497,8 @@ def _ransom_tiles(text, start_ms, font_size, badge_alpha, fallback_font):
         if char.isspace():
             tiles.append((None, max(4, fs // 3), 0))
             continue
-        try:
-            letter_font = ImageFont.truetype(rng.choice(pool), max(10, int(fs * S * rng.uniform(0.92, 1.12))))
-        except Exception:
-            letter_font = _font(fallback_font, fs * S)
+        letter_font = _pick_letter_font(rng, pool, fallback_font, char,
+                                        max(10, int(fs * S * rng.uniform(0.92, 1.12))))
         bg, fg = rng.choice(palette)
         bb = probe.textbbox((0, 0), char, font=letter_font)
         cw = max(fs * S, bb[2] - bb[0] + fs * S // 3)
@@ -464,7 +511,7 @@ def _ransom_tiles(text, start_ms, font_size, badge_alpha, fallback_font):
         rotated = tile.rotate(rng.uniform(-5.0, 5.0), expand=True, resample=Image.Resampling.BICUBIC)
         small = rotated.resize((max(1, rotated.width // S), max(1, rotated.height // S)),
                                Image.Resampling.LANCZOS)
-        tiles.append((small, small.width + 2, rng.randint(-2, 2)))
+        tiles.append((small, small.width + max(2, fs // 6), rng.randint(-max(1, fs // 12), max(1, fs // 12))))
     return tuple(tiles)
 
 def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke, badge_idx=2, size_already_fitted=False):
@@ -480,7 +527,8 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     layout_rows = max(1, int(item.get("layout_rows", 1)))
     if layout_rows > 1 and not size_already_fitted:
         row_step = min(0.085, 0.80 / max(1, layout_rows - 1))
-        font_size = min(font_size, max(10, int(canvas_size[1] * row_step * 0.72)))
+        cap = 0.60 if badge_idx == 6 else 0.72
+        font_size = min(font_size, max(10, int(canvas_size[1] * row_step * cap)))
     f = _font(font, font_size)
     safe_width = max(20, canvas_size[0] - 2 * max(8, canvas_size[0] // 30))
     if item.get("mode") == "Фраза (от 3 слов)":
