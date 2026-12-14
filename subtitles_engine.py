@@ -229,31 +229,9 @@ def make_items(data, mode):
                 merged.append(pending)
         items = [dict(item, x=0.5, y=0.82, mode=mode) for item in merged]
         items.sort(key=lambda item: (float(item["start"]), float(item["end"])))
-    for it in items:
-        it["end_full"] = float(it["end"])
-        it["vu_full"] = float(it.get("visible_until", it["end"]))
     return items
 
-def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
-                      max_lanes=0, one_word=False):
-    """max_lanes: 0 = авто (весь экран), 2/3 = ограничение полок.
-    one_word: показывать одновременно только одно слово на одной полке."""
-    for it in items:
-        if "end_full" in it:
-            it["end"] = float(it["end_full"])
-            it["visible_until"] = float(it["vu_full"])
-    if one_word:
-        ordered = sorted(items, key=lambda it: (float(it.get("start", 0.0)), float(it.get("end", 0.0))))
-        for i, it in enumerate(ordered):
-            it["x"] = 0.5
-            it["y"] = 0.78
-            it["layout_rows"] = 1
-            if i + 1 < len(ordered):
-                nxt = float(ordered[i + 1]["start"])
-                limit = max(float(it["start"]) + 0.03, nxt)
-                it["visible_until"] = min(float(it["visible_until"]), limit)
-                it["end"] = min(float(it["end"]), limit)
-        return items
+def layout_word_items(items, font_path, font_size, canvas_size, font_index=0):
     try:
         font = ImageFont.truetype(font_path, max(10, int(font_size)), index=font_index)
     except Exception:
@@ -288,20 +266,8 @@ def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
     for segment in sorted(prepared, key=lambda g: (g["start"], g["end"])):
         lane_index = next((i for i, lane in enumerate(lanes) if lane["available_at"] <= segment["start"]), None)
         if lane_index is None:
-            if max_lanes <= 0 or len(lanes) < max_lanes:
-                lane_index = len(lanes)
-                lanes.append({"available_at": float("-inf"), "segments": []})
-            else:
-                # Все полки заняты: освобождаем полку, которая освободилась бы раньше,
-                # и прячем хвост её последнего сегмента, чтобы слова не лезли друг на друга.
-                lane_index = min(range(len(lanes)), key=lambda i: lanes[i]["available_at"])
-                cutoff = max(0.0, segment["start"] - 0.01)
-                for prev in lanes[lane_index]["segments"]:
-                    for row_items in prev["rows"]:
-                        for item, _w in row_items:
-                            item["visible_until"] = min(float(item.get("visible_until", item["end"])), cutoff)
-                            item["end"] = min(float(item["end"]), cutoff)
-                    prev["end"] = min(prev["end"], cutoff)
+            lane_index = len(lanes)
+            lanes.append({"available_at": float("-inf"), "segments": []})
         lanes[lane_index]["available_at"] = segment["end"]
         lanes[lane_index]["segments"].append(segment)
         segment["lane"] = lane_index
@@ -403,6 +369,7 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
         import random
         import zlib
         pool = _subtitle_ransom_font_pool() or (font,)
+        # Сид от ПОЛНОГО текста слова: пока буквы печатаются, раскладка НЕ меняется.
         seed = (zlib.crc32(full_text.encode("utf-8")) ^ int(start * 1000)) & 0xFFFFFFFF
         rng = random.Random(seed)
         palette = [
@@ -437,6 +404,7 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
         target = draw._image
         for tile, adv, yoff in tiles:
             if tile is not None:
+                # Каждая плитка центруется по линии: буквы не пляшут по высоте.
                 ypos = cy - tile.height // 2 + yoff
                 target.alpha_composite(tile, (int(cursor_x), int(ypos)))
             cursor_x += adv
