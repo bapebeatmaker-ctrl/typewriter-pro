@@ -45,7 +45,6 @@ class PercentControl(tk.Frame):
         self.entry.bind("<KeyPress-Right>", self._next)
         self.entry.bind("<Return>", self._commit)
         self.entry.bind("<KP_Enter>", self._commit)
-        self.entry.bind("<FocusOut>", self._commit)
         self.entry.bind("<KeyRelease>", self._typed)
         self.entry.bind("<FocusIn>", lambda e: self.entry.select_range(0, "end"))
         for widget in (self, shell, arrows, *arrows.winfo_children()):
@@ -91,7 +90,6 @@ class PercentControl(tk.Frame):
     def _drag(self, event):
         if self._drag_y is None:
             return "break"
-        # One percentage point per 3 px; responsive but easy to control.
         change = int(round((self._drag_y - event.y_root) / 3.0))
         self.set(self._drag_value + change)
         return "break"
@@ -141,8 +139,6 @@ class RightControlPanel(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg="#1c1f26")
         self.app = app
- 
-        # One clean settings column: no nested/duplicate scrollbars.
         content = tk.Frame(self, bg="#1c1f26")
         content.pack(fill="both", expand=True)
         self.panel_canvas = None
@@ -207,7 +203,6 @@ class RightControlPanel(tk.Frame):
         cb_s.bind("<Return>", app._commit_snd_selection)
         cb_s.bind("<KP_Enter>", app._commit_snd_selection)
 
-        # Keyboard clicks are ON by default in auto-subtitles; this checkbox mutes them.
         self.subtitle_mute_var = tk.BooleanVar(value=False)
         self.subtitle_mute_check = tk.Checkbutton(
             content, text="ОТКЛЮЧИТЬ ЗВУК КЛАВИАТУРЫ",
@@ -291,6 +286,13 @@ class RightControlPanel(tk.Frame):
         self.subtitle_mode_box.pack(fill="x", padx=10, pady=(0, 1))
         self.subtitle_mode_box.bind("<<ComboboxSelected>>", app._on_subtitle_mode_change)
 
+        lbl("ПОЛКИ НА ЭКРАНЕ")
+        self.subtitle_shelf_var = tk.StringVar(value="Авто (весь экран)")
+        self.subtitle_shelf_box = ttk.Combobox(content, textvariable=self.subtitle_shelf_var,
+                    values=["Авто (весь экран)", "2 полки", "3 полки", "Одно слово"],
+                    state="readonly")
+        self.subtitle_shelf_box.pack(fill="x", padx=10, pady=(0, 1))
+        self.subtitle_shelf_box.bind("<<ComboboxSelected>>", app._on_subtitle_shelf_change)
 
         self.hum_var = tk.BooleanVar(value=True)
         tk.Checkbutton(content, text="Живой ритм человека (Humanize)", variable=self.hum_var, bg="#1c1f26", fg="white", selectcolor="#0d0f12", activebackground="#1c1f26").pack(anchor="w", padx=10, pady=(3, 0))
