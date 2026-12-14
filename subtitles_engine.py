@@ -1,9 +1,13 @@
 import os
 import re
+import json
 import math
+import zlib
+import random
 import tempfile
 from functools import lru_cache
 import subprocess
+from pathlib import Path
 from io import BytesIO
 
 import soundfile as sf
@@ -40,16 +44,22 @@ WHISPER_LANGUAGES = {
     "Чешский": "cs", "Словацкий": "sk", "Болгарский": "bg", "Сербский": "sr",
     "Хорватский": "hr", "Румынский": "ro", "Венгерский": "hu", "Греческий": "el",
     "Турецкий": "tr", "Арабский": "ar", "Иврит": "he", "Персидский": "fa",
-    "Хинди": "hi", "Бенгальский": "bn", "Урду": "ur", "Китайский": "zh",
-    "Японский": "ja", "Корейский": "ko", "Тайский": "th", "Вьетнамский": "vi",
-    "Индонезийский": "id", "Нидерландский": "nl", "Шведский": "sv",
-    "Норвежский": "no", "Датский": "da", "Финский": "fi", "Исландский": "is",
-    "Литовский": "lt", "Латышский": "lv", "Эстонский": "et", "Грузинский": "ka",
-    "Армянский": "hy", "Азербайджанский": "az", "Казахский": "kk",
-    "Узбекский": "uz", "Монгольский": "mn", "Непальский": "ne",
+    "Бенгальский": "bn", "Урду": "ur", "Китайский": "zh", "Японский": "ja",
+    "Корейский": "ko", "Тайский": "th", "Вьетнамский": "vi", "Индонезийский": "id",
+    "Нидерландский": "nl", "Шведский": "sv", "Норвежский": "no", "Датский": "da",
+    "Финский": "fi", "Исландский": "is", "Литовский": "lt", "Латышский": "lv",
+    "Эстонский": "et", "Грузинский": "ka", "Армянский": "hy", "Азербайджанский": "az",
+    "Казахский": "kk", "Узбекский": "uz", "Монгольский": "mn", "Непальский": "ne",
     "Тамильский": "ta", "Телугу": "te", "Маратхи": "mr", "Панджаби": "pa",
     "Суахили": "sw", "Африкаанс": "af", "Каталанский": "ca",
 }
+
+SUBTITLE_LAYOUTS = [
+    "Весь экран (как сейчас)",
+    "Низ экрана — 2 полки",
+    "Низ экрана — 3 полки",
+    "По одному слову",
+]
 
 def _ffmpeg():
     return imageio_ffmpeg.get_ffmpeg_exe()
@@ -87,6 +97,7 @@ def extract_audio(path, output_wav):
 
 def transcribe_media(path, model_size="small", source_language="auto", target_language="ru",
                      translate=False, progress=None):
+    """Returns timed subtitle items. The speech model is downloaded on first use."""
     progress = progress or (lambda value, message: None)
     work = tempfile.mkdtemp(prefix="typewriter_subs_")
     wav = os.path.join(work, "source.wav")
@@ -99,8 +110,10 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
         os.makedirs(cache, exist_ok=True)
         model = WhisperModel(model_size, device="cpu", compute_type="int8", download_root=cache)
         lang = None if source_language == "auto" else source_language
-        segments_iter, info = model.transcribe(wav, language=lang, word_timestamps=True, vad_filter=False,
-                                               beam_size=5, condition_on_previous_text=True)
+        segments_iter, info = model.transcribe(
+            wav, language=lang, word_timestamps=True, vad_filter=False,
+            beam_size=5, condition_on_previous_text=True
+        )
         segments = []
         for seg in segments_iter:
             words = []
@@ -158,12 +171,14 @@ def transcribe_media(path, model_size="small", source_language="auto", target_la
         all_words = []
         for seg_index, seg in enumerate(segments):
             for word in seg["words"]:
-                all_words.append({**word, "segment": seg_index, "visible_until": float(seg["end"])})
+                all_words.append({**word, "segment": seg_index,
+                                  "visible_until": float(seg["end"])})
         all_words.sort(key=lambda word: (float(word["start"]), float(word["end"])))
         dimensions, has_video = probe_media(path)
         progress(100, "Готово")
         return {"segments": segments, "words": all_words, "duration": duration,
-                "detected_language": detected, "dimensions": dimensions, "has_video": has_video}
+                "detected_language": detected, "dimensions": dimensions,
+                "has_video": has_video}
     finally:
         try:
             import shutil
@@ -201,14 +216,16 @@ def make_items(data, mode):
                     item["layout_rows"] = len(rows)
                     item["x"] = cursor + word_width / 2.0
                     item["y"] = min(0.94, y)
-                    item["visible_until"] = max(float(item.get("visible_until", item["end"])), float(item["end"]))
+                    item["visible_until"] = max(float(item.get("visible_until", item["end"])),
+                                                float(item["end"]))
                     cursor += word_width + gap
     else:
         grouped = []
         for seg in data["segments"]:
             words = sorted(seg["words"], key=lambda word: (float(word["start"]), float(word["end"])))
             grouped.append({"text": " ".join(w["text"] for w in words),
-                            "start": seg["start"], "end": seg["end"], "visible_until": seg["end"]})
+                            "start": seg["start"], "end": seg["end"],
+                            "visible_until": seg["end"]})
         merged, pending = [], None
         for item in grouped:
             if pending is None:
@@ -229,33 +246,12 @@ def make_items(data, mode):
                 merged.append(pending)
         items = [dict(item, x=0.5, y=0.82, mode=mode) for item in merged]
         items.sort(key=lambda item: (float(item["start"]), float(item["end"])))
-    for it in items:
-        it["end_full"] = float(it["end"])
-        it["vu_full"] = float(it.get("visible_until", it["end"]))
     return items
 
-def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
-                      max_lanes=0, one_word=False):
-    """max_lanes: 0 = авто (весь экран), 2/3 = ограничение полок.
-    one_word: показывать одновременно только одно слово на одной полке."""
-    for it in items:
-        if "end_full" in it:
-            it["end"] = float(it["end_full"])
-            it["visible_until"] = float(it["vu_full"])
-    if one_word:
-        ordered = sorted(items, key=lambda it: (float(it.get("start", 0.0)), float(it.get("end", 0.0))))
-        for i, it in enumerate(ordered):
-            it["x"] = 0.5
-            it["y"] = 0.78
-            it["layout_rows"] = 1
-            if i + 1 < len(ordered):
-                nxt = float(ordered[i + 1]["start"])
-                limit = max(float(it["start"]) + 0.03, nxt)
-                it["visible_until"] = min(float(it["visible_until"]), limit)
-                it["end"] = min(float(it["end"]), limit)
-        return items
+def layout_word_items(items, font_path, font_size, canvas_size):
+    """Arrange words by timed segment and place simultaneous segments on separate lanes."""
     try:
-        font = ImageFont.truetype(font_path, max(10, int(font_size)), index=font_index)
+        font = ImageFont.truetype(font_path, max(10, int(font_size)))
     except Exception:
         font = ImageFont.load_default()
     probe = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
@@ -264,9 +260,11 @@ def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
     for item in items:
         if item.get("mode") in ("Буквы по времени", "Каждое слово сразу"):
             groups.setdefault(item.get("segment", 0), []).append(item)
+
     prepared = []
     for segment_id, group in groups.items():
-        group.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
+        group.sort(key=lambda item: (float(item.get("start", 0.0)),
+                                     float(item.get("end", 0.0))))
         rows, row, used = [], [], 0.0
         gap, max_width = 0.035, 0.88
         for item in group:
@@ -284,28 +282,20 @@ def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
         seg_start = min(float(item.get("start", 0.0)) for item in group)
         seg_end = max(float(item.get("end", item.get("start", 0.0))) for item in group)
         prepared.append({"start": seg_start, "end": seg_end, "rows": rows})
+
     lanes = []
     for segment in sorted(prepared, key=lambda g: (g["start"], g["end"])):
-        lane_index = next((i for i, lane in enumerate(lanes) if lane["available_at"] <= segment["start"]), None)
+        lane_index = next((i for i, lane in enumerate(lanes)
+                           if lane["available_at"] <= segment["start"]), None)
         if lane_index is None:
-            if max_lanes <= 0 or len(lanes) < max_lanes:
-                lane_index = len(lanes)
-                lanes.append({"available_at": float("-inf"), "segments": []})
-            else:
-                # Все полки заняты: освобождаем полку, которая освободилась бы раньше,
-                # и прячем хвост её последнего сегмента, чтобы слова не лезли друг на друга.
-                lane_index = min(range(len(lanes)), key=lambda i: lanes[i]["available_at"])
-                cutoff = max(0.0, segment["start"] - 0.01)
-                for prev in lanes[lane_index]["segments"]:
-                    for row_items in prev["rows"]:
-                        for item, _w in row_items:
-                            item["visible_until"] = min(float(item.get("visible_until", item["end"])), cutoff)
-                            item["end"] = min(float(item["end"]), cutoff)
-                    prev["end"] = min(prev["end"], cutoff)
+            lane_index = len(lanes)
+            lanes.append({"available_at": float("-inf"), "segments": []})
         lanes[lane_index]["available_at"] = segment["end"]
         lanes[lane_index]["segments"].append(segment)
         segment["lane"] = lane_index
-    lane_heights = [max((len(seg["rows"]) for seg in lane["segments"]), default=1) for lane in lanes]
+
+    lane_heights = [max((len(seg["rows"]) for seg in lane["segments"]), default=1)
+                    for lane in lanes]
     total_rows = max(1, sum(lane_heights))
     row_step = min(0.105, 0.82 / max(1, total_rows - 1))
     first_y = 0.5 - (total_rows - 1) * row_step / 2.0
@@ -314,6 +304,7 @@ def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
     for height in lane_heights:
         lane_offsets.append(offset)
         offset += height
+
     for segment in prepared:
         lane_offset = lane_offsets[segment["lane"]]
         for row_index, row_items in enumerate(segment["rows"]):
@@ -327,7 +318,83 @@ def layout_word_items(items, font_path, font_size, canvas_size, font_index=0,
                 cursor += word_width + 0.035
     return items
 
+def layout_shelf_items(items, font_path, font_size, canvas_size, shelves):
+    """Субтитры только внизу кадра: 2 или 3 полки, видео сверху остаётся видимым."""
+    try:
+        font = ImageFont.truetype(font_path, max(10, int(font_size)))
+    except Exception:
+        font = ImageFont.load_default()
+    probe = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
+    canvas_w, _ = canvas_size
+    shelves = max(1, int(shelves))
+    row_step = 0.085 if shelves <= 2 else 0.075
+    bottom_y = 0.94
+    gap, max_width = 0.035, 0.90
+    groups, phrases = {}, []
+    for item in items:
+        if item.get("mode") in ("Буквы по времени", "Каждое слово сразу"):
+            groups.setdefault(item.get("segment", 0), []).append(item)
+        else:
+            phrases.append(item)
+    for group in groups.values():
+        group.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
+        rows, row, used = [], [], 0.0
+        for item in group:
+            word = str(item.get("text", ""))
+            measured = probe.textlength(word, font=font) / max(1, canvas_w)
+            word_width = min(0.80, max(0.045, measured + 0.018))
+            needed = word_width if not row else word_width + gap
+            if row and used + needed > max_width:
+                rows.append(row)
+                row, used, needed = [], 0.0, word_width
+            row.append((item, word_width))
+            used += needed
+        if row:
+            rows.append(row)
+        seg_end = max(float(item.get("end", item.get("start", 0.0))) for item in group)
+        pages = [rows[i:i + shelves] for i in range(0, len(rows), shelves)]
+        page_starts = [min(float(item.get("start", 0.0)) for item, _ in page[0]) for page in pages]
+        for page_index, page in enumerate(pages):
+            page_end = page_starts[page_index + 1] if page_index + 1 < len(pages) else seg_end
+            for row_index, row_items in enumerate(page):
+                y = bottom_y - (len(page) - 1 - row_index) * row_step
+                line_width = sum(width for _, width in row_items) + gap * max(0, len(row_items) - 1)
+                cursor = 0.5 - line_width / 2.0
+                for item, word_width in row_items:
+                    item["x"] = cursor + word_width / 2.0
+                    item["y"] = y
+                    item["layout_rows"] = shelves
+                    item["visible_until"] = max(float(item.get("end", 0.0)), page_end)
+                    cursor += word_width + gap
+    for item in phrases:
+        item["x"], item["y"], item["layout_rows"] = 0.5, bottom_y, 1
+    return items
+
+def layout_single_word_items(items):
+    """Одно слово за раз по центру внизу — максимум видео видно."""
+    words = [item for item in items if item.get("mode") in ("Буквы по времени", "Каждое слово сразу")]
+    words.sort(key=lambda item: (float(item.get("start", 0.0)), float(item.get("end", 0.0))))
+    for index, item in enumerate(words):
+        item["x"], item["y"], item["layout_rows"] = 0.5, 0.88, 1
+        next_start = float(words[index + 1].get("start", 0.0)) if index + 1 < len(words) else float("inf")
+        end = float(item.get("end", 0.0))
+        item["visible_until"] = max(end, min(float(item.get("visible_until", end)), next_start))
+    for item in items:
+        if item.get("mode") not in ("Буквы по времени", "Каждое слово сразу"):
+            item["x"], item["y"], item["layout_rows"] = 0.5, 0.88, 1
+    return items
+
+def apply_subtitle_layout(items, font_path, font_size, canvas_size, layout):
+    if layout == "Низ экрана — 2 полки":
+        return layout_shelf_items(items, font_path, font_size, canvas_size, 2)
+    if layout == "Низ экрана — 3 полки":
+        return layout_shelf_items(items, font_path, font_size, canvas_size, 3)
+    if layout == "По одному слову":
+        return layout_single_word_items(items)
+    return layout_word_items(items, font_path, font_size, canvas_size)
+
 def wrap_text_to_width(text, font, max_width, draw):
+    """Wrap phrase subtitles by measured font width, preserving real spaces."""
     lines = []
     for paragraph in str(text).splitlines() or [str(text)]:
         words = paragraph.split()
@@ -346,50 +413,85 @@ def wrap_text_to_width(text, font, max_width, draw):
             lines.append(current)
     return "\n".join(lines) if lines else str(text)
 
-def _font(path, size, index=0):
+def _font(path, size):
     try:
-        return ImageFont.truetype(path, size, index=index)
+        return ImageFont.truetype(path, size)
     except Exception:
         return ImageFont.load_default()
 
 @lru_cache(maxsize=1)
 def _subtitle_ransom_font_pool():
     try:
-        from font_engine import scan_ransom_fonts
-        pool = scan_ransom_fonts()
-        if pool:
-            return pool
         from font_engine import scan_bilingual_fonts
         return tuple(entry["path"] for entry in scan_bilingual_fonts())
     except Exception:
         return ()
 
-def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha,
-               stroke, badge_idx=2, font_index=0):
+@lru_cache(maxsize=192)
+def _ransom_tiles(text, start_ms, font_size, badge_alpha, fallback_font):
+    """Газетные вырезки: стабильные для всего слова, кэш + суперсэмплинг 2x.
+    Буква НЕ меняет шрифт/цвет/поворот при появлении следующих букв — каши больше нет."""
+    pool = _subtitle_ransom_font_pool() or (fallback_font,)
+    seed = (zlib.crc32(str(text).encode("utf-8", "replace")) ^ (int(start_ms) & 0xFFFFFFFF)) & 0xFFFFFFFF
+    rng = random.Random(seed)
+    palette = [
+        ((228, 30, 99), (255, 255, 255)), ((245, 240, 228), (22, 22, 24)),
+        ((37, 99, 235), (255, 255, 255)), ((250, 204, 21), (20, 20, 22)),
+        ((24, 24, 27), (255, 255, 255)), ((220, 38, 38), (250, 204, 21))
+    ]
+    probe = ImageDraw.Draw(Image.new("RGBA", (2, 2)))
+    S = 2
+    fs = max(10, int(font_size))
+    alpha = max(0, min(255, int(255 * badge_alpha / 100)))
+    tiles = []
+    for char in str(text):
+        if char.isspace():
+            tiles.append((None, max(4, fs // 3), 0))
+            continue
+        try:
+            letter_font = ImageFont.truetype(rng.choice(pool), max(10, int(fs * S * rng.uniform(0.92, 1.12))))
+        except Exception:
+            letter_font = _font(fallback_font, fs * S)
+        bg, fg = rng.choice(palette)
+        bb = probe.textbbox((0, 0), char, font=letter_font)
+        cw = max(fs * S, bb[2] - bb[0] + fs * S // 3)
+        ch = max(fs * S + 4 * S, bb[3] - bb[1] + fs * S // 4)
+        tile = Image.new("RGBA", (cw, ch), (*bg, alpha))
+        td = ImageDraw.Draw(tile)
+        td.text(((cw - (bb[2] - bb[0])) // 2 - bb[0], (ch - (bb[3] - bb[1])) // 2 - bb[1]),
+                char, font=letter_font, fill=(*fg, 255))
+        td.rectangle((0, 0, cw - 1, ch - 1), outline=(255, 255, 255, 70))
+        rotated = tile.rotate(rng.uniform(-5.0, 5.0), expand=True, resample=Image.Resampling.BICUBIC)
+        small = rotated.resize((max(1, rotated.width // S), max(1, rotated.height // S)),
+                               Image.Resampling.LANCZOS)
+        tiles.append((small, small.width + 2, rng.randint(-2, 2)))
+    return tuple(tiles)
+
+def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb, badge_alpha, stroke, badge_idx=2, size_already_fitted=False):
     start, end = float(item["start"]), max(float(item["start"]) + 0.03, float(item["end"]))
     visible_until = max(end, float(item.get("visible_until", end)))
     if t < start or t > visible_until:
         return
-    full_text = str(item.get("text", ""))
-    text = full_text
+    text = item["text"]
     if item.get("mode") == "Буквы по времени" and t < end:
         ratio = max(0.0, min(1.0, (t - start) / max(0.03, end - start)))
         count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
         text = text[:count]
     layout_rows = max(1, int(item.get("layout_rows", 1)))
-    if layout_rows > 1:
+    if layout_rows > 1 and not size_already_fitted:
         row_step = min(0.085, 0.80 / max(1, layout_rows - 1))
         font_size = min(font_size, max(10, int(canvas_size[1] * row_step * 0.72)))
-    f = _font(font, font_size, font_index)
+    f = _font(font, font_size)
     safe_width = max(20, canvas_size[0] - 2 * max(8, canvas_size[0] // 30))
     if item.get("mode") == "Фраза (от 3 слов)":
         text = wrap_text_to_width(text, f, safe_width, draw)
-        full_text = text
-    box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4), stroke_width=stroke)
+    box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4),
+                                  stroke_width=stroke)
     tw, th = box[2] - box[0], box[3] - box[1]
-    if tw > safe_width:
-        f = _font(font, max(10, int(font_size * safe_width / max(1, tw))), font_index)
-        box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4), stroke_width=stroke)
+    if tw > safe_width and badge_idx != 6:
+        f = _font(font, max(10, int(font_size * safe_width / max(1, tw))))
+        box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4),
+                                      stroke_width=stroke)
         tw, th = box[2] - box[0], box[3] - box[1]
     cx, cy = int(item.get("x", 0.5) * canvas_size[0]), int(item.get("y", 0.8) * canvas_size[1])
     pad_x, pad_y = max(8, canvas_size[0] // 100), max(5, canvas_size[1] // 180)
@@ -397,49 +499,18 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     safe_y = max(pad_y + stroke, th // 2 + pad_y)
     cx = max(safe_x, min(canvas_size[0] - safe_x, cx))
     cy = max(safe_y, min(canvas_size[1] - safe_y, cy))
-    x0, y0 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y
-    x1, y1 = cx + tw // 2 + pad_x, cy + th // 2 + pad_y
+    x0, y0, x1, y1 = cx - tw // 2 - pad_x, cy - th // 2 - pad_y, cx + tw // 2 + pad_x, cy + th // 2 + pad_y
     if badge_idx == 6 and text:
-        import random
-        import zlib
-        pool = _subtitle_ransom_font_pool() or (font,)
-        seed = (zlib.crc32(full_text.encode("utf-8")) ^ int(start * 1000)) & 0xFFFFFFFF
-        rng = random.Random(seed)
-        palette = [
-            ((228, 30, 99), (255, 255, 255)), ((245, 240, 228), (22, 22, 24)),
-            ((37, 99, 235), (255, 255, 255)), ((250, 204, 21), (20, 20, 22)),
-            ((24, 24, 27), (255, 255, 255)), ((220, 38, 38), (250, 204, 21))
-        ]
-        alpha = max(0, min(255, int(255 * badge_alpha / 100)))
-        gap = max(2, font_size // 10)
-        jmax = max(1, font_size // 14)
-        tiles = []
-        for char in text:
-            if char.isspace():
-                tiles.append((None, max(4, font_size // 3), 0))
-                continue
-            try:
-                letter_font = ImageFont.truetype(rng.choice(pool), max(10, int(font_size * rng.uniform(0.96, 1.08))))
-            except Exception:
-                letter_font = f
-            bg, fg = rng.choice(palette)
-            yoff = rng.randint(-jmax, jmax)
-            bb = draw.textbbox((0, 0), char, font=letter_font)
-            gw, gh = bb[2] - bb[0], bb[3] - bb[1]
-            pad = max(3, font_size // 6)
-            tile = Image.new("RGBA", (gw + pad * 2, gh + pad * 2), (*bg, alpha))
-            td = ImageDraw.Draw(tile)
-            td.text((pad - bb[0], pad - bb[1]), char, font=letter_font, fill=(*fg, 255))
-            rotated = tile.rotate(rng.uniform(-4.0, 4.0), expand=True, resample=Image.Resampling.BICUBIC)
-            tiles.append((rotated, rotated.width + gap, yoff))
-        total_w = sum(adv for _, adv, _ in tiles)
-        cursor_x = max(2, min(canvas_size[0] - total_w - 2, cx - total_w // 2))
+        tiles = _ransom_tiles(str(item["text"]), int(start * 1000), int(font_size), int(badge_alpha), font)
+        visible = tiles[:len(text)]
+        total_w = sum(advance for _, advance, _ in visible)
+        cursor_x = max(0, min(canvas_size[0] - total_w, cx - total_w // 2))
+        top_y = max(0, min(canvas_size[1] - font_size * 2, cy - font_size // 2))
         target = draw._image
-        for tile, adv, yoff in tiles:
+        for tile, advance, dy in visible:
             if tile is not None:
-                ypos = cy - tile.height // 2 + yoff
-                target.alpha_composite(tile, (int(cursor_x), int(ypos)))
-            cursor_x += adv
+                target.alpha_composite(tile, (int(cursor_x), int(top_y + dy)))
+            cursor_x += advance
     else:
         if badge_alpha > 0:
             draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
@@ -450,21 +521,25 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
 
 def export_subtitles(input_path, output_path, items, duration, style,
                      progress=None, output_size=None, keyboard_audio=None):
+    """Render subtitles at the chosen canvas size and preserve/mix the source audio."""
     progress = progress or (lambda value, message: None)
     (source_width, source_height), has_video = probe_media(input_path)
     width, height = output_size or (source_width, source_height)
     fps = 30
     ffmpeg = _ffmpeg()
-    raw_input = ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height}", "-r", str(fps), "-i", "pipe:0"]
+    raw_input = ["-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height}",
+                 "-r", str(fps), "-i", "pipe:0"]
     keyboard_path = None
     if keyboard_audio is not None:
         fd, keyboard_path = tempfile.mkstemp(prefix="typewriter_keyboard_", suffix=".wav")
         os.close(fd)
         sf.write(keyboard_path, keyboard_audio, 48000, subtype="PCM_16")
+
     if output_path.lower().endswith(".mp4"):
         if not has_video:
             raise RuntimeError("MP4 с вшитыми субтитрами требует видеофайл.")
-        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", input_path, *raw_input]
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", input_path,
+               *raw_input]
         if keyboard_path:
             cmd += ["-i", keyboard_path]
             video_filter = (f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
@@ -481,21 +556,24 @@ def export_subtitles(input_path, output_path, items, duration, style,
                 "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "192k", "-shortest", output_path]
     else:
-        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *raw_input, "-i", input_path]
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", *raw_input,
+               "-i", input_path]
         if keyboard_path:
-            cmd += ["-i", keyboard_path, "-filter_complex",
+            cmd += ["-i", keyboard_path,
+                    "-filter_complex",
                     "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0[a]",
                     "-map", "0:v", "-map", "[a]"]
         else:
             cmd += ["-map", "0:v", "-map", "1:a?"]
         cmd += ["-c:v", "prores_ks", "-profile:v", "4444",
-                "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le", "-shortest", output_path]
+                "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s24le",
+                "-shortest", output_path]
+
     process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                stderr=subprocess.PIPE,
                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
         total = max(1, int(math.ceil(duration * fps)))
-        font_index = style.get("font_index", 0)
         for frame_no in range(total):
             t = frame_no / fps
             image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -503,8 +581,7 @@ def export_subtitles(input_path, output_path, items, duration, style,
             for item in items:
                 _draw_item(draw, item, t, (width, height), style["font_path"],
                            style["font_size"], style["text_color"], style["badge_color"],
-                           style["badge_alpha"], style["stroke"], style.get("badge_idx", 2),
-                           font_index=font_index)
+                           style["badge_alpha"], style["stroke"], style.get("badge_idx", 2))
             process.stdin.write(image.tobytes())
             if frame_no % max(1, fps * 2) == 0:
                 progress(int(10 + 85 * frame_no / total), "Рендерю субтитры…")
