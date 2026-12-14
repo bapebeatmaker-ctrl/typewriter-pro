@@ -45,6 +45,7 @@ class PercentControl(tk.Frame):
         self.entry.bind("<KeyPress-Right>", self._next)
         self.entry.bind("<Return>", self._commit)
         self.entry.bind("<KP_Enter>", self._commit)
+        self.entry.bind("<FocusOut>", self._commit)
         self.entry.bind("<KeyRelease>", self._typed)
         self.entry.bind("<FocusIn>", lambda e: self.entry.select_range(0, "end"))
         for widget in (self, shell, arrows, *arrows.winfo_children()):
@@ -139,6 +140,7 @@ class RightControlPanel(tk.Frame):
     def __init__(self, parent, app):
         super().__init__(parent, bg="#1c1f26")
         self.app = app
+
         content = tk.Frame(self, bg="#1c1f26")
         content.pack(fill="both", expand=True)
         self.panel_canvas = None
@@ -195,26 +197,24 @@ class RightControlPanel(tk.Frame):
         self.snd_var = tk.StringVar(value=SOUND_PROFILES[0])
         cb_s = ttk.Combobox(content, textvariable=self.snd_var, values=SOUND_PROFILES, state="readonly")
         cb_s.pack(fill="x", padx=10)
+        self.sound_box = cb_s
         cb_s.bind("<<ComboboxSelected>>", app._on_snd_change)
         cb_s.bind("<KeyPress-Up>", app._begin_sound_navigation)
         cb_s.bind("<KeyPress-Down>", app._begin_sound_navigation)
         cb_s.bind("<ButtonPress-1>", app._begin_sound_mouse)
-        cb_s.bind("<KeyRelease>", lambda e: app.root.after_idle(app._preview_selected_sound))
+        cb_s.bind("<KeyRelease>", app._on_sound_key_release)
         cb_s.bind("<Return>", app._commit_snd_selection)
         cb_s.bind("<KP_Enter>", app._commit_snd_selection)
-
-        # Живое превью прямо в выпадающем списке: стрелка = звук той строки, на которой стоишь.
-        def _bind_sound_popup():
-            try:
-                pop = app.root.tk.call("ttk::combobox::PopdownWindow", cb_s)
-                lb = app.root.nametowidget(str(pop) + ".list")
-                lb.bind("<<ListboxSelect>>", lambda e: (app._begin_sound_navigation(),
-                                                        app._preview_selected_sound()))
-                lb.bind("<ButtonRelease-1>", lambda e: (app._begin_sound_navigation(),
-                                                        app._preview_selected_sound()))
-            except Exception:
-                pass
-        app.root.after(150, _bind_sound_popup)
+        # Стрелки внутри раскрытого списка тоже играют звук выбранной клавиатуры.
+        try:
+            popdown = cb_s.tk.call("ttk::combobox::PopdownWindow", cb_s)
+            sound_list = cb_s.nametowidget(str(popdown) + ".f.l")
+            sound_list.bind("<KeyRelease-Up>", app._on_sound_browse, add="+")
+            sound_list.bind("<KeyRelease-Down>", app._on_sound_browse, add="+")
+            sound_list.bind("<KeyPress-Return>", app._begin_sound_mouse, add="+")
+            sound_list.bind("<KeyPress-KP_Enter>", app._begin_sound_mouse, add="+")
+        except Exception:
+            pass
 
         self.subtitle_mute_var = tk.BooleanVar(value=False)
         self.subtitle_mute_check = tk.Checkbutton(
@@ -277,7 +277,7 @@ class RightControlPanel(tk.Frame):
                   command=app._clear_subtitle_media).pack(fill="x", padx=10, pady=(0, 2))
 
         lbl("ЯЗЫКИ СУБТИТРОВ")
-        from subtitles_engine import WHISPER_LANGUAGES, LANGUAGES
+        from subtitles_engine import WHISPER_LANGUAGES, LANGUAGES, SUBTITLE_LAYOUTS
         self.subtitle_source_var = tk.StringVar(value="Автоопределение")
         self.subtitle_source_box = ttk.Combobox(content, textvariable=self.subtitle_source_var,
                     values=list(WHISPER_LANGUAGES.keys()), state="readonly")
@@ -299,13 +299,12 @@ class RightControlPanel(tk.Frame):
         self.subtitle_mode_box.pack(fill="x", padx=10, pady=(0, 1))
         self.subtitle_mode_box.bind("<<ComboboxSelected>>", app._on_subtitle_mode_change)
 
-        lbl("ПОЛКИ НА ЭКРАНЕ")
-        self.subtitle_shelf_var = tk.StringVar(value="Авто (весь экран)")
-        self.subtitle_shelf_box = ttk.Combobox(content, textvariable=self.subtitle_shelf_var,
-                    values=["Авто (весь экран)", "2 полки", "3 полки", "Одно слово"],
-                    state="readonly")
-        self.subtitle_shelf_box.pack(fill="x", padx=10, pady=(0, 1))
-        self.subtitle_shelf_box.bind("<<ComboboxSelected>>", app._on_subtitle_shelf_change)
+        lbl("РАСПОЛОЖЕНИЕ НА ЭКРАНЕ")
+        self.subtitle_layout_var = tk.StringVar(value=SUBTITLE_LAYOUTS[0])
+        self.subtitle_layout_box = ttk.Combobox(content, textvariable=self.subtitle_layout_var,
+                    values=SUBTITLE_LAYOUTS, state="readonly")
+        self.subtitle_layout_box.pack(fill="x", padx=10, pady=(0, 1))
+        self.subtitle_layout_box.bind("<<ComboboxSelected>>", app._on_subtitle_layout_change)
 
         self.hum_var = tk.BooleanVar(value=True)
         tk.Checkbutton(content, text="Живой ритм человека (Humanize)", variable=self.hum_var, bg="#1c1f26", fg="white", selectcolor="#0d0f12", activebackground="#1c1f26").pack(anchor="w", padx=10, pady=(3, 0))
