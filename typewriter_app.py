@@ -24,7 +24,7 @@ class TypewriterProApp:
         self.root = root
         self.root.app_ref = self
         self.root.title("TYPEWRITER PRO — Кириллица / Латиница + Синхронный Звук")
-        self.root.geometry("1160x810")
+        self.root.geometry("1160x850")
         self.root.minsize(1160, 760)
         self.root.configure(bg="#13151a")
         self.root.resizable(False, True)
@@ -87,6 +87,23 @@ class TypewriterProApp:
         except Exception:
             pass
 
+    def _shelf_settings(self):
+        value = self.rp.subtitle_shelf_var.get()
+        if value == "2 полки":
+            return 2, False
+        if value == "3 полки":
+            return 3, False
+        if value == "Одно слово":
+            return 1, True
+        return 0, False
+
+    def _on_subtitle_shelf_change(self, event=None):
+        if self.subtitle_mode and self.subtitle_data is not None:
+            self.subtitle_layout_key = None
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
+            self.status.configure(text=f"Полки: {self.rp.subtitle_shelf_var.get()}")
+
     def _build_ui(self):
         outer = tk.Frame(self.root, bg="#13151a")
         outer.pack(fill="both", expand=True)
@@ -95,13 +112,13 @@ class TypewriterProApp:
         self.main_canvas.configure(yscrollcommand=main_scroll.set)
         main_scroll.pack(side="right", fill="y")
         self.main_canvas.pack(side="left", fill="both", expand=True)
-        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=780)
+        content = tk.Frame(self.main_canvas, bg="#13151a", width=1160, height=820)
         content.pack_propagate(False)
         self.main_window = self.main_canvas.create_window((0, 0), window=content, anchor="nw")
-        self.main_canvas.configure(scrollregion=(0, 0, 1160, 780))
+        self.main_canvas.configure(scrollregion=(0, 0, 1160, 820))
         self.main_canvas.bind_all("<MouseWheel>", self._on_workspace_wheel, add="+")
         left = tk.Frame(content, bg="#1c1f26")
-        left.place(x=14, y=14, width=264, height=752)
+        left.place(x=14, y=14, width=264, height=792)
         tk.Label(left, text="ШРИФТЫ (RU + EN)", bg="#1c1f26", fg="#94a3b8", font=("Arial", 10, "bold")).pack(anchor="w", padx=10, pady=(10, 2))
         self.picker = VisualFontPicker(left, self.fonts, self._set_font)
         self.picker.pack(fill="both", expand=True)
@@ -136,7 +153,7 @@ class TypewriterProApp:
         self.status = tk.Label(bot, text="Наведи курсор на экран и печатай · Ctrl+V — вставить", bg="#1c1f26", fg="#94a3b8", font=("Arial", 8))
         self.status.place(x=12, y=60)
         self.rp = RightControlPanel(content, self)
-        self.rp.place(x=842, y=14, width=304, height=752)
+        self.rp.place(x=842, y=14, width=304, height=792)
 
     def _on_workspace_wheel(self, event):
         widget = self.root.winfo_containing(event.x_root, event.y_root)
@@ -271,7 +288,8 @@ class TypewriterProApp:
             if self.media_playing:
                 self.media_position = min(self.media_duration,
                     self.media_start_position + (time.perf_counter() - self.media_started_at))
-            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source, self.media_position)
+            self._render_subtitle_frame(self.media_current_frame or self.media_preview_source,
+                                        self.media_position)
             self.status.configure(text=f"Режим субтитров: {self.rp.subtitle_mode_var.get()}")
 
     def _subtitle_media_error(self, load_token, message):
@@ -303,10 +321,14 @@ class TypewriterProApp:
         preview_scale = pw / max(1, selected_size[0])
         base_font_size = int(28 + self.rp.f_size.get() * 1.02)
         font_index = self.cur_font.get("index", 0)
+        max_lanes, one_word = self._shelf_settings()
         layout_key = (self.cur_font["path"], font_index, base_font_size, tuple(selected_size),
-                      len(self.subtitle_items), self.rp.subtitle_mode_var.get())
+                      len(self.subtitle_items), self.rp.subtitle_mode_var.get(),
+                      self.rp.subtitle_shelf_var.get())
         if self.subtitle_layout_key != layout_key:
-            layout_word_items(self.subtitle_items, self.cur_font["path"], base_font_size, selected_size, font_index=font_index)
+            layout_word_items(self.subtitle_items, self.cur_font["path"], base_font_size,
+                              selected_size, font_index=font_index,
+                              max_lanes=max_lanes, one_word=one_word)
             self.subtitle_layout_key = layout_key
         try:
             font_size = max(10, int(base_font_size * preview_scale))
@@ -667,7 +689,9 @@ class TypewriterProApp:
                  "badge_idx": BADGE_STYLES.index(self.rp.badge_var.get())}
         items = [dict(item) for item in self.subtitle_items]
         output_size = self.rp.ratios.get(self.rp.ratio_var.get(), (1080, 1920))
-        layout_word_items(items, self.cur_font["path"], style["font_size"], output_size, font_index=style["font_index"])
+        max_lanes, one_word = self._shelf_settings()
+        layout_word_items(items, self.cur_font["path"], style["font_size"], output_size,
+                          font_index=style["font_index"], max_lanes=max_lanes, one_word=one_word)
         for item in items:
             item["x"] = max(0.03, min(0.97, float(item.get("x", 0.5)) + self.subtitle_offset[0]))
             item["y"] = max(0.03, min(0.97, float(item.get("y", 0.82)) + self.subtitle_offset[1]))
