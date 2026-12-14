@@ -203,6 +203,19 @@ class RightControlPanel(tk.Frame):
         cb_s.bind("<Return>", app._commit_snd_selection)
         cb_s.bind("<KP_Enter>", app._commit_snd_selection)
 
+        # Живое превью прямо в выпадающем списке: стрелка = звук той строки, на которой стоишь.
+        def _bind_sound_popup():
+            try:
+                pop = app.root.tk.call("ttk::combobox::PopdownWindow", cb_s)
+                lb = app.root.nametowidget(str(pop) + ".list")
+                lb.bind("<<ListboxSelect>>", lambda e: (app._begin_sound_navigation(),
+                                                        app._preview_selected_sound()))
+                lb.bind("<ButtonRelease-1>", lambda e: (app._begin_sound_navigation(),
+                                                        app._preview_selected_sound()))
+            except Exception:
+                pass
+        app.root.after(150, _bind_sound_popup)
+
         self.subtitle_mute_var = tk.BooleanVar(value=False)
         self.subtitle_mute_check = tk.Checkbutton(
             content, text="ОТКЛЮЧИТЬ ЗВУК КЛАВИАТУРЫ",
