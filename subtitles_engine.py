@@ -336,7 +336,8 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     visible_until = max(end, float(item.get("visible_until", end)))
     if t < start or t > visible_until:
         return
-    text = item["text"]
+    full_text = str(item.get("text", ""))
+    text = full_text
     if item.get("mode") == "Буквы по времени" and t < end:
         ratio = max(0.0, min(1.0, (t - start) / max(0.03, end - start)))
         count = max(1, min(len(text), int(math.ceil(len(text) * ratio))))
@@ -349,6 +350,7 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     safe_width = max(20, canvas_size[0] - 2 * max(8, canvas_size[0] // 30))
     if item.get("mode") == "Фраза (от 3 слов)":
         text = wrap_text_to_width(text, f, safe_width, draw)
+        full_text = text
     box = draw.multiline_textbbox((0, 0), text, font=f, spacing=max(2, font_size // 4), stroke_width=stroke)
     tw, th = box[2] - box[0], box[3] - box[1]
     if tw > safe_width:
@@ -365,42 +367,47 @@ def _draw_item(draw, item, t, canvas_size, font, font_size, text_rgb, badge_rgb,
     x1, y1 = cx + tw // 2 + pad_x, cy + th // 2 + pad_y
     if badge_idx == 6 and text:
         import random
+        import zlib
         pool = _subtitle_ransom_font_pool() or (font,)
-        rng = random.Random((hash(text) ^ int(start * 1000)) & 0xFFFFFFFF)
+        # Сид от ПОЛНОГО текста слова: пока буквы печатаются, раскладка НЕ меняется.
+        seed = (zlib.crc32(full_text.encode("utf-8")) ^ int(start * 1000)) & 0xFFFFFFFF
+        rng = random.Random(seed)
         palette = [
             ((228, 30, 99), (255, 255, 255)), ((245, 240, 228), (22, 22, 24)),
             ((37, 99, 235), (255, 255, 255)), ((250, 204, 21), (20, 20, 22)),
             ((24, 24, 27), (255, 255, 255)), ((220, 38, 38), (250, 204, 21))
         ]
-        char_widths, tiles = [], []
+        alpha = max(0, min(255, int(255 * badge_alpha / 100)))
+        gap = max(2, font_size // 10)
+        jmax = max(1, font_size // 14)
+        tiles = []
         for char in text:
             if char.isspace():
-                char_widths.append(max(4, font_size // 3))
-                tiles.append(None)
+                tiles.append((None, max(4, font_size // 3), 0))
                 continue
             try:
-                letter_font = ImageFont.truetype(rng.choice(pool), max(10, int(font_size * rng.uniform(.92, 1.12))))
+                letter_font = ImageFont.truetype(rng.choice(pool), max(10, int(font_size * rng.uniform(0.96, 1.08))))
             except Exception:
                 letter_font = f
             bg, fg = rng.choice(palette)
+            yoff = rng.randint(-jmax, jmax)
             bb = draw.textbbox((0, 0), char, font=letter_font)
-            cw = max(font_size, bb[2] - bb[0] + font_size // 3)
-            ch = max(font_size + 4, bb[3] - bb[1] + font_size // 4)
-            tile = Image.new("RGBA", (cw, ch), (*bg, max(0, min(255, int(255 * badge_alpha / 100)))))
+            gw, gh = bb[2] - bb[0], bb[3] - bb[1]
+            pad = max(3, font_size // 6)
+            tile = Image.new("RGBA", (gw + pad * 2, gh + pad * 2), (*bg, alpha))
             td = ImageDraw.Draw(tile)
-            td.text(((cw - (bb[2] - bb[0])) // 2 - bb[0], (ch - (bb[3] - bb[1])) // 2 - bb[1]),
-                    char, font=letter_font, fill=(*fg, 255))
-            tiles.append(tile)
-            char_widths.append(cw + 2)
-        total_w = sum(char_widths)
-        cursor_x = max(0, min(canvas_size[0] - total_w, cx - total_w // 2))
-        top_y = max(0, min(canvas_size[1] - font_size * 2, cy - font_size // 2))
+            td.text((pad - bb[0], pad - bb[1]), char, font=letter_font, fill=(*fg, 255))
+            rotated = tile.rotate(rng.uniform(-4.0, 4.0), expand=True, resample=Image.Resampling.BICUBIC)
+            tiles.append((rotated, rotated.width + gap, yoff))
+        total_w = sum(adv for _, adv, _ in tiles)
+        cursor_x = max(2, min(canvas_size[0] - total_w - 2, cx - total_w // 2))
         target = draw._image
-        for tile, advance in zip(tiles, char_widths):
+        for tile, adv, yoff in tiles:
             if tile is not None:
-                rotated = tile.rotate(rng.uniform(-5.0, 5.0), expand=True, resample=Image.Resampling.BICUBIC)
-                target.alpha_composite(rotated, (int(cursor_x), int(top_y + rng.randint(-2, 2))))
-            cursor_x += advance
+                # Каждая плитка центруется по линии: буквы не пляшут по высоте.
+                ypos = cy - tile.height // 2 + yoff
+                target.alpha_composite(tile, (int(cursor_x), int(ypos)))
+            cursor_x += adv
     else:
         if badge_alpha > 0:
             draw.rounded_rectangle((x0, y0, x1, y1), radius=max(4, canvas_size[1] // 100),
