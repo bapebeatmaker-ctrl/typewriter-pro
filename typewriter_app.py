@@ -789,14 +789,20 @@ class TypewriterProApp:
             self._commit_snd_selection()
 
     def _commit_snd_selection(self, event=None):
+        # Enter только фиксирует выбор: звук уже прослушан при листании.
         self._sound_keyboard_navigation = False
+        if self._sound_preview_job is not None:
+            try:
+                self.root.after_cancel(self._sound_preview_job)
+            except Exception:
+                pass
+            self._sound_preview_job = None
         name = self.rp.snd_var.get()
         if name in SOUND_PROFILES:
             self.selected_sound_profile = name
         self.custom_sound_active = False
         self.rp.custom_sound_label.configure(text="Не выбран — используй кнопку или перетащи файл")
         self.status.configure(text="Звук клавиатуры выбран")
-        self._preview_selected_sound(seconds=0.5)
         return "break"
 
     def _preview_selected_sound(self, event=None, seconds=0.25):
