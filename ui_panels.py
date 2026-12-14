@@ -205,10 +205,12 @@ class RightControlPanel(tk.Frame):
         cb_s.bind("<KeyRelease>", app._on_sound_key_release)
         cb_s.bind("<Return>", app._commit_snd_selection)
         cb_s.bind("<KP_Enter>", app._commit_snd_selection)
-        # Стрелки внутри раскрытого списка тоже играют звук выбранной клавиатуры.
+        # Стрелки внутри раскрытого списка: помечаем навигацию, звук играет через опрос значения.
         try:
             popdown = cb_s.tk.call("ttk::combobox::PopdownWindow", cb_s)
             sound_list = cb_s.nametowidget(str(popdown) + ".f.l")
+            sound_list.bind("<KeyPress-Up>", app._begin_sound_navigation, add="+")
+            sound_list.bind("<KeyPress-Down>", app._begin_sound_navigation, add="+")
             sound_list.bind("<KeyRelease-Up>", app._on_sound_browse, add="+")
             sound_list.bind("<KeyRelease-Down>", app._on_sound_browse, add="+")
             sound_list.bind("<KeyPress-Return>", app._begin_sound_mouse, add="+")
