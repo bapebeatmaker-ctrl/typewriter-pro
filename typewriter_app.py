@@ -43,6 +43,7 @@ class TypewriterProApp:
         self.selected_sound_profile = SOUND_PROFILES[0]
         self._sound_keyboard_navigation = False
         self._last_preview_key = None
+        self._watched_sound_value = SOUND_PROFILES[0]
         self.subtitle_window = None
         self.subtitle_mode = False
         self.subtitle_path = None
@@ -73,10 +74,6 @@ class TypewriterProApp:
         self.subtitle_drag_start = None
         self.subtitle_drag_offset = None
         self.subtitle_guides = None
-        try:
-            sd.default.latency = "low"
-        except Exception:
-            pass
         self._build_ui()
         # Эти элементы создаются внутри _build_ui(), поэтому настраиваем их только после создания.
         self.mid_frame.configure(highlightbackground="#2e3440", highlightcolor="#2e3440", highlightthickness=2)
@@ -84,6 +81,8 @@ class TypewriterProApp:
         self._update_preview()
         # Все превью звуков прогреваются в фоне — листание стрелками без задержки.
         threading.Thread(target=warm_sound_previews, daemon=True).start()
+        # Надёжный опрос списка звуков: стрелки звучат и в закрытом, и в раскрытом списке.
+        self.root.after(40, self._sound_focus_watcher)
 
     def _build_ui(self):
         outer = tk.Frame(self.root, bg="#13151a")
@@ -331,7 +330,9 @@ class TypewriterProApp:
                    max(float(item.get("end", 0.0)), float(item.get("visible_until", 0.0)))), default=1)
             if active_rows > 1:
                 row_step = min(0.085, 0.80 / max(1, active_rows - 1))
-                font_size = min(font_size, max(10, int(ph * row_step * 0.72)))
+                # Газетные плитки выше обычных букв — им нужен меньший кегль, чтобы полки не слипались.
+                cap = 0.60 if self.rp.badge_var.get() == "Вырезки из газет (Ransom Note)" else 0.72
+                font_size = min(font_size, max(10, int(ph * row_step * cap)))
             font = ImageFont.truetype(self.cur_font["path"], font_size)
         except Exception:
             font = ImageFont.load_default()
@@ -825,7 +826,6 @@ class TypewriterProApp:
         self._preview_selected_sound()
 
     def _on_sound_browse(self, event=None):
-        # Стрелки в раскрытом списке: активная строка сразу звучит.
         self._sound_keyboard_navigation = True
         try:
             idx = event.widget.index("active")
@@ -834,6 +834,26 @@ class TypewriterProApp:
         except Exception:
             pass
         self._preview_selected_sound()
+
+    def _sound_focus_watcher(self):
+        # Tk по-разному шлёт события стрелок в закрытом и раскрытом списке.
+        # Опрос значения раз в 40 мс ловит листание в ЛЮБОМ состоянии — звук без задержки.
+        try:
+            widget = self.root.focus_get()
+            box = self.rp.sound_box
+            popdown = str(box) + ".popdown"
+            path = str(widget) if widget is not None else ""
+            if path == str(box) or path.startswith(popdown):
+                value = self.rp.snd_var.get()
+                if value != self._watched_sound_value:
+                    self._watched_sound_value = value
+                    if self._sound_keyboard_navigation:
+                        self._preview_selected_sound()
+            else:
+                self._watched_sound_value = self.rp.snd_var.get()
+        except Exception:
+            pass
+        self.root.after(40, self._sound_focus_watcher)
 
     def _commit_snd_selection(self, event=None):
         # Enter — только фиксация. Звук уже прозвучал при листании, повтор не нужен.
